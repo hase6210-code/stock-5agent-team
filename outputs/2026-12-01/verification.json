@@ -1,0 +1,38 @@
+{
+  "approved": true,
+  "iteration": 1,
+  "checks": [
+    {
+      "name": "市場データ取得率 (>= 70%)",
+      "passed": true,
+      "detail": "21/21銘柄 (100.0%)"
+    },
+    {
+      "name": "価格水準の整合性 (SL < Entry < TP)",
+      "passed": true,
+      "detail": "全BUY銘柄OK"
+    },
+    {
+      "name": "リスクリワード比 (>= 1.5)",
+      "passed": true,
+      "detail": "全BUY銘柄OK"
+    },
+    {
+      "name": "買われすぎガード (RSI < 72.0)",
+      "passed": true,
+      "detail": "全BUY銘柄OK"
+    },
+    {
+      "name": "ニュース警戒＆ポジション枠上限 (<= 20.0%)",
+      "passed": true,
+      "detail": "全BUY銘柄OK"
+    },
+    {
+      "name": "1年バックテスト添付確認",
+      "passed": true,
+      "detail": "全BUY銘柄に添付済み"
+    }
+  ],
+  "rework_instructions": [],
+  "summary": "全6項目の監査に合格（BUY候補 5件）"
+}

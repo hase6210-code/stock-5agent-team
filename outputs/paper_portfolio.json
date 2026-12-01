@@ -1,0 +1,78 @@
+{
+  "initial_capital_jpy": 1000000.0,
+  "open_positions": {
+    "AAPL": {
+      "symbol": "AAPL",
+      "name": "Apple",
+      "market": "US",
+      "currency": "USD",
+      "entry_date": "2026-11-30",
+      "entry_price": 354.0,
+      "last_price": 354.0,
+      "stop_loss": 337.66,
+      "take_profit": 382.59,
+      "position_size_pct": 20.0,
+      "unrealized_pnl_pct": 0.0
+    },
+    "7203.T": {
+      "symbol": "7203.T",
+      "name": "トヨタ自動車",
+      "market": "JP",
+      "currency": "JPY",
+      "entry_date": "2026-12-01",
+      "entry_price": 3384.0,
+      "last_price": 3397.0,
+      "stop_loss": 3210.6,
+      "take_profit": 3687.44,
+      "position_size_pct": 19.5,
+      "unrealized_pnl_pct": 0.38
+    },
+    "6758.T": {
+      "symbol": "6758.T",
+      "name": "ソニーグループ",
+      "market": "JP",
+      "currency": "JPY",
+      "entry_date": "2026-12-01",
+      "entry_price": 4319.0,
+      "last_price": 4316.0,
+      "stop_loss": 4054.14,
+      "take_profit": 4782.51,
+      "position_size_pct": 16.3,
+      "unrealized_pnl_pct": -0.07
+    },
+    "8058.T": {
+      "symbol": "8058.T",
+      "name": "三菱商事",
+      "market": "JP",
+      "currency": "JPY",
+      "entry_date": "2026-12-01",
+      "entry_price": 5286.0,
+      "last_price": 5280.0,
+      "stop_loss": 4968.73,
+      "take_profit": 5841.23,
+      "position_size_pct": 16.7,
+      "unrealized_pnl_pct": -0.11
+    },
+    "9983.T": {
+      "symbol": "9983.T",
+      "name": "ファーストリテイリング",
+      "market": "JP",
+      "currency": "JPY",
+      "entry_date": "2026-12-01",
+      "entry_price": 82790.0,
+      "last_price": 82950.0,
+      "stop_loss": 77843.59,
+      "take_profit": 91446.21,
+      "position_size_pct": 16.7,
+      "unrealized_pnl_pct": 0.19
+    }
+  },
+  "closed_trades": [],
+  "updated_at": "2026-12-01T02:34:36.915610+00:00",
+  "stats": {
+    "open_count": 5,
+    "closed_count": 0,
+    "win_rate_pct": 0.0,
+    "avg_closed_pnl_pct": 0.0
+  }
+}

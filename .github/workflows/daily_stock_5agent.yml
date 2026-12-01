@@ -1,0 +1,41 @@
+name: Daily 5-Agent Stock Signal & Paper Trade
+
+on:
+  schedule:
+    # 平日 08:15 JST (23:15 UTC Sun-Thu)
+    - cron: "15 23 * * 0-4"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  run-5agent-team:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run 5-Agent Stock Team & Send Report
+        env:
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          EMAIL_RECIPIENT: ${{ secrets.EMAIL_RECIPIENT }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
+        run: python3 run.py --send-email
+
+      - name: Persist paper-trading ledger and audit logs
+        run: |
+          git config user.name "stock-5agent-bot"
+          git config user.email "stock-5agent-bot@users.noreply.github.com"
+          git add outputs/ logs/ docs/
+          git diff --staged --quiet || git commit -m "chore: daily 5-agent stock report & paper ledger update"
+          git push
