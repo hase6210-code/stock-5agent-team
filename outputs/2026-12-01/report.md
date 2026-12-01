@@ -61,11 +61,11 @@
   - [NEUTRAL] ソニーグループ(株)【6758】：企業情報（決算時期・代表者名・大株主情報・IR動画など） - Yahoo!ファイナンス
   - [NEUTRAL] ソニーグループ、低迷株価の復活困難？ 31日決算 半導体不足重荷 - IG
 
-### AMZN（Amazon）の詳細根拠
+### 6758.T（ソニーグループ）の詳細根拠
 - [テクニカル] 上昇トレンド（終値 > SMA20 > SMA50）
 - [テクニカル] 長期線（SMA200）を上回る
 - [テクニカル] MACDがシグナル線下
-- [テクニカル] RSI14=51.5（過熱感のない健全圏）
+- [テクニカル] RSI14=55.3（過熱感のない健全圏）
 - [ニュース] センチメント: `NEUTRAL`
   - [NEUTRAL] Is Jensen Huang's week in Washington a clearing event?
   - [NEUTRAL] Amazon, Walmart, and Target face a troubling theft problem
@@ -81,8 +81,7 @@
 | 8035.T 東京エレクトロン | `WATCH` | 8,847.00 (+1.42%) | NEUTRAL | - | 60 |
 | 4063.T 信越化学工業 | `WATCH` | 6,079.00 (+2.00%) | NEUTRAL | - | 60 |
 | BRK-B Berkshire Hathaway (BRK.B) | `WATCH` | 574.12 (-1.15%) | NEUTRAL | 決算・業績下方修正警戒 | 55 |
-| GOOGL Alphabet Class A | `WATCH` | 295.16 (+7.35%) | CAUTIOUS | 規制・訴訟・不祥事リスク | 35 |
-| 8306.T 三菱UFJフィナンシャルG | `AVOID` | 3,250.00 (+0.09%) | BULLISH | - | 53 |
+| GOOGL Alphabet Class A | `WATCH` | 295.16 (+7.35%) | NEUTRAL | 規制・訴訟・不祥事リスク | 50 |
 | MSFT Microsoft | `AVOID` | 487.20 (-1.15%) | BULLISH | - | 43 |
 | SPY S&P 500 ETF | `AVOID` | 732.92 (+0.63%) | BULLISH | - | 33 |
 | NVDA NVIDIA | `AVOID` | 152.55 (+1.37%) | NEUTRAL | - | 30 |
@@ -94,10 +93,12 @@
 
 - **[PASS]** 市場データ取得率 (>= 70%): 21/21銘柄 (100.0%)
 - **[PASS]** 価格水準の整合性 (SL < Entry < TP): 全BUY銘柄OK
-- **[PASS]** リスクリワード比 (>= 1.5): 全BUY銘柄OK
+- **[PASS]** リスクリワード比 (>= 1.6): 全BUY銘柄OK
 - **[PASS]** 買われすぎガード (RSI < 72.0): 全BUY銘柄OK
 - **[PASS]** ニュース警戒＆ポジション枠上限 (<= 20.0%): 全BUY銘柄OK
 - **[PASS]** 1年バックテスト添付確認: 全BUY銘柄に添付済み
+- **[PASS]** Skeptic証拠チェック (1年BT >= +0% かつ 2回以上): 全BUY銘柄が過去1年プラス期待値
+- **[PASS]** マクロ地合いチェック (SPYトレンド整合性): SPY下降トレンド中だが米国BUY候補は高スコア(85+)のみ
 
 ## 4. ペーパートレード（仮想運用）状況
 

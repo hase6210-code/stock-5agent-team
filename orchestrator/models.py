@@ -20,8 +20,9 @@ class ExecutionPlan:
     tickers: List[TickerInfo]
     risk_constraints: Dict[str, Any]
     verification_criteria: List[str]
-    worker_assignments: Dict[str, str]
+    worker_assignments: Dict[str, Any]
     replan_notes: Optional[str] = None
+    exclude_buy_symbols: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -133,6 +134,8 @@ class VerificationReport:
     iteration: int
     checks: List[VerificationCheck]
     rework_instructions: List[str] = field(default_factory=list)
+    rejected_symbols: List[str] = field(default_factory=list)
+    skeptic_notes: List[str] = field(default_factory=list)
     summary: str = ""
 
     def to_dict(self) -> Dict[str, Any]:

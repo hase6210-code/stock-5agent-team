@@ -43,6 +43,7 @@ def run_5agent_pipeline(
     verifier = VerifierAgent()
 
     rework_instructions: Optional[List[str]] = None
+    rejected_symbols: List[str] = []
     plan = None
     quant_results = []
     research_results = []
@@ -51,7 +52,7 @@ def run_5agent_pipeline(
     timings: Dict[str, float] = {}
 
     for iteration in range(1, max_iterations + 1):
-        # 1. Planner
+        # 1. Planner (Brain) — emits structured 4-line briefs & handles Skeptic rejections
         tp = time.monotonic()
         plan = planner.create_plan(
             run_id=run_id,
@@ -59,17 +60,24 @@ def run_5agent_pipeline(
             watchlist=watchlist,
             iteration=iteration,
             rework_instructions=rework_instructions,
+            rejected_symbols=rejected_symbols,
             markets_filter=markets,
         )
         timings[f"planner_iter{iteration}_sec"] = round(time.monotonic() - tp, 2)
 
         # 2. Worker Pool (Worker A & Worker B run in parallel with clean isolated contexts)
+        # Cost-aware replanning: reuse fetched data on rework if coverage was already >= 70%
+        need_fetch = iteration == 1 or (
+            len(quant_results) == 0
+            or (sum(1 for q in quant_results if q.error is None and q.close > 0) / max(len(quant_results), 1)) < 0.7
+        )
         tw = time.monotonic()
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            fut_a = pool.submit(worker_a.run, plan.tickers, plan.risk_constraints, timeout)
-            fut_b = pool.submit(worker_b.run, plan.tickers, timeout)
-            quant_results = fut_a.result()
-            research_results = fut_b.result()
+        if need_fetch:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                fut_a = pool.submit(worker_a.run, plan.tickers, plan.risk_constraints, timeout)
+                fut_b = pool.submit(worker_b.run, plan.tickers, timeout)
+                quant_results = fut_a.result()
+                research_results = fut_b.result()
         timings[f"workers_ab_parallel_iter{iteration}_sec"] = round(time.monotonic() - tw, 2)
 
         # 3. Worker C (Integrate)
@@ -77,7 +85,7 @@ def run_5agent_pipeline(
         signals = worker_c.merge(plan, quant_results, research_results)
         timings[f"worker_c_merge_iter{iteration}_sec"] = round(time.monotonic() - tc, 2)
 
-        # 4. Independent Verifier
+        # 4. Independent Skeptic / Verifier (never mutates signals; returns rework to Planner)
         tv = time.monotonic()
         verification = verifier.verify(plan, quant_results, signals)
         timings[f"verifier_iter{iteration}_sec"] = round(time.monotonic() - tv, 2)
@@ -85,6 +93,7 @@ def run_5agent_pipeline(
         if verification.approved:
             break
         rework_instructions = verification.rework_instructions
+        rejected_symbols = list(dict.fromkeys(rejected_symbols + verification.rejected_symbols))
 
     assert plan is not None and verification is not None
 
@@ -139,6 +148,12 @@ def run_5agent_pipeline(
     verification_path = out_dir / "verification.json"
     verification_path.write_text(
         json.dumps(verification.to_dict(), ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    plan_path = out_dir / "plan.json"
+    plan_path.write_text(
+        json.dumps(plan.to_dict(), ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
 

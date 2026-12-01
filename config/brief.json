@@ -9,7 +9,9 @@
     "stop_loss_atr_multiplier": 2.0,
     "take_profit_atr_multiplier": 3.5,
     "avoid_overbought_rsi": 72.0,
-    "min_avg_volume": 100000
+    "min_avg_volume": 100000,
+    "min_backtest_return_pct": 0.0,
+    "min_backtest_trades": 2
   },
   "orchestration": {
     "max_iterations": 2,
@@ -22,6 +24,8 @@
     "BUYシグナル銘柄はすべて リスクリワード比 >= 1.5 を満たすこと",
     "BUYシグナル銘柄はRSIが買われすぎ水準(72以上)でないこと",
     "各BUYシグナルに対して1年分のバックテスト検証結果が添付されていること",
+    "BUYシグナル銘柄は1年バックテストがプラス収益かつ取引2回以上（負の証拠はSkepticが却下）であること",
+    "市場ベンチマーク（SPY）が下降トレンド時は米国株BUYの基準を厳格化すること",
     "ネガティブニュース（決算悪化・不祥事・急落警戒等）が検出された場合は警告が付与されること"
   ],
   "delivery": {

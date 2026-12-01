@@ -270,7 +270,7 @@ def build_dashboard_html(
       <div id="portfolioTable"></div>
     </div>
     <div class="panel">
-      <h3>独立 Verifier 監査チェック（全6項目）</h3>
+      <h3>独立 Skeptic / Verifier 監査チェック（全8項目）</h3>
       <ul class="list" id="verifierList"></ul>
     </div>
   </div>

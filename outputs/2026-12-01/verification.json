@@ -1,6 +1,6 @@
 {
   "approved": true,
-  "iteration": 1,
+  "iteration": 2,
   "checks": [
     {
       "name": "市場データ取得率 (>= 70%)",
@@ -13,7 +13,7 @@
       "detail": "全BUY銘柄OK"
     },
     {
-      "name": "リスクリワード比 (>= 1.5)",
+      "name": "リスクリワード比 (>= 1.6)",
       "passed": true,
       "detail": "全BUY銘柄OK"
     },
@@ -31,6 +31,16 @@
       "name": "1年バックテスト添付確認",
       "passed": true,
       "detail": "全BUY銘柄に添付済み"
+    },
+    {
+      "name": "Skeptic証拠チェック (1年BT >= +0% かつ 2回以上)",
+      "passed": true,
+      "detail": "全BUY銘柄が過去1年プラス期待値"
+    },
+    {
+      "name": "マクロ地合いチェック (SPYトレンド整合性)",
+      "passed": true,
+      "detail": "SPY下降トレンド中だが米国BUY候補は高スコア(85+)のみ"
     }
   ],
   "rework_instructions": [],

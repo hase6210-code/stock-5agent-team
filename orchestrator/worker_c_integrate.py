@@ -46,6 +46,11 @@ class IntegrateWorker:
             combined_score = max(0, min(100, combined_score))
 
             action = q.signal
+            # Respect Skeptic/Planner rework exclusions (never override a Skeptic rejection)
+            if action == "BUY" and q.symbol in plan.exclude_buy_symbols:
+                action = "WATCH"
+                if "Skeptic差し戻し（過去BTまたは地合い基準未達）" not in risk_flags:
+                    risk_flags.append("Skeptic差し戻し（過去BTまたは地合い基準未達）")
             # Downgrade BUY if news has serious risk flags or CAUTIOUS sentiment
             if action == "BUY" and (sentiment == "CAUTIOUS" or risk_flags):
                 action = "WATCH"
