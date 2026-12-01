@@ -23,10 +23,10 @@ def send_email_smtp(
       SMTP_HOST (default: smtp.gmail.com)
       SMTP_PORT (default: 587)
     """
-    smtp_user = (sender or os.environ.get("SMTP_USER", "")).strip()
-    smtp_pass = os.environ.get("SMTP_PASS", "").strip()
-    smtp_host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
-    smtp_port = int(os.environ.get("SMTP_PORT", "587"))
+    smtp_user = (sender or os.environ.get("SMTP_USER") or "").strip()
+    smtp_pass = (os.environ.get("SMTP_PASS") or "").strip()
+    smtp_host = (os.environ.get("SMTP_HOST") or "smtp.gmail.com").strip()
+    smtp_port = int((os.environ.get("SMTP_PORT") or "587").strip())
 
     if not smtp_user or not smtp_pass:
         print("[mailer] SMTP_USER or SMTP_PASS is not set; skipping email send.")
