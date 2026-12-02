@@ -8,11 +8,11 @@
       "currency": "USD",
       "entry_date": "2026-11-30",
       "entry_price": 354.0,
-      "last_price": 354.0,
+      "last_price": 351.17,
       "stop_loss": 337.66,
       "take_profit": 382.59,
       "position_size_pct": 20.0,
-      "unrealized_pnl_pct": 0.0
+      "unrealized_pnl_pct": -0.8
     },
     "7203.T": {
       "symbol": "7203.T",
@@ -21,11 +21,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-01",
       "entry_price": 3384.0,
-      "last_price": 3398.0,
+      "last_price": 3443.0,
       "stop_loss": 3210.6,
       "take_profit": 3687.44,
       "position_size_pct": 19.5,
-      "unrealized_pnl_pct": 0.41
+      "unrealized_pnl_pct": 1.74
     },
     "6758.T": {
       "symbol": "6758.T",
@@ -34,11 +34,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-01",
       "entry_price": 4319.0,
-      "last_price": 4313.0,
+      "last_price": 4329.0,
       "stop_loss": 4054.14,
       "take_profit": 4782.51,
       "position_size_pct": 16.3,
-      "unrealized_pnl_pct": -0.14
+      "unrealized_pnl_pct": 0.23
     },
     "8058.T": {
       "symbol": "8058.T",
@@ -47,11 +47,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-01",
       "entry_price": 5286.0,
-      "last_price": 5277.0,
+      "last_price": 5340.0,
       "stop_loss": 4968.73,
       "take_profit": 5841.23,
       "position_size_pct": 16.7,
-      "unrealized_pnl_pct": -0.17
+      "unrealized_pnl_pct": 1.02
     },
     "9983.T": {
       "symbol": "9983.T",
@@ -60,15 +60,15 @@
       "currency": "JPY",
       "entry_date": "2026-12-01",
       "entry_price": 82790.0,
-      "last_price": 83050.0,
+      "last_price": 84640.0,
       "stop_loss": 77843.59,
       "take_profit": 91446.21,
       "position_size_pct": 16.7,
-      "unrealized_pnl_pct": 0.31
+      "unrealized_pnl_pct": 2.23
     }
   },
   "closed_trades": [],
-  "updated_at": "2026-12-01T03:26:39.176688+00:00",
+  "updated_at": "2026-12-02T18:12:06.062567+00:00",
   "stats": {
     "open_count": 5,
     "closed_count": 0,
