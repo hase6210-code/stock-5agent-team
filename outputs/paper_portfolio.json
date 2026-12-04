@@ -21,11 +21,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-01",
       "entry_price": 3384.0,
-      "last_price": 3447.0,
+      "last_price": 3474.0,
       "stop_loss": 3210.6,
       "take_profit": 3687.44,
       "position_size_pct": 19.5,
-      "unrealized_pnl_pct": 1.86
+      "unrealized_pnl_pct": 2.66
     },
     "6758.T": {
       "symbol": "6758.T",
@@ -34,11 +34,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-01",
       "entry_price": 4319.0,
-      "last_price": 4339.0,
+      "last_price": 4247.0,
       "stop_loss": 4054.14,
       "take_profit": 4782.51,
       "position_size_pct": 16.3,
-      "unrealized_pnl_pct": 0.46
+      "unrealized_pnl_pct": -1.67
     },
     "8058.T": {
       "symbol": "8058.T",
@@ -47,11 +47,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-01",
       "entry_price": 5286.0,
-      "last_price": 5422.0,
+      "last_price": 5335.0,
       "stop_loss": 4968.73,
       "take_profit": 5841.23,
       "position_size_pct": 16.7,
-      "unrealized_pnl_pct": 2.57
+      "unrealized_pnl_pct": 0.93
     },
     "9983.T": {
       "symbol": "9983.T",
@@ -60,15 +60,15 @@
       "currency": "JPY",
       "entry_date": "2026-12-01",
       "entry_price": 82790.0,
-      "last_price": 79000.0,
+      "last_price": 78890.0,
       "stop_loss": 77843.59,
       "take_profit": 91446.21,
       "position_size_pct": 16.7,
-      "unrealized_pnl_pct": -4.58
+      "unrealized_pnl_pct": -4.71
     }
   },
   "closed_trades": [],
-  "updated_at": "2026-12-03T22:05:45.965038+00:00",
+  "updated_at": "2026-12-04T11:31:18.475301+00:00",
   "stats": {
     "open_count": 5,
     "closed_count": 0,

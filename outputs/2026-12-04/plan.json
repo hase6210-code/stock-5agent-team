@@ -1,0 +1,183 @@
+{
+  "run_id": "run-20261204-113117-b41cb5",
+  "iteration": 1,
+  "created_at": "2026-12-04T11:31:17.011843+00:00",
+  "tickers": [
+    {
+      "symbol": "7203.T",
+      "name": "トヨタ自動車",
+      "market": "JP",
+      "currency": "JPY"
+    },
+    {
+      "symbol": "6758.T",
+      "name": "ソニーグループ",
+      "market": "JP",
+      "currency": "JPY"
+    },
+    {
+      "symbol": "8035.T",
+      "name": "東京エレクトロン",
+      "market": "JP",
+      "currency": "JPY"
+    },
+    {
+      "symbol": "8306.T",
+      "name": "三菱UFJフィナンシャルG",
+      "market": "JP",
+      "currency": "JPY"
+    },
+    {
+      "symbol": "9984.T",
+      "name": "ソフトバンクグループ",
+      "market": "JP",
+      "currency": "JPY"
+    },
+    {
+      "symbol": "6861.T",
+      "name": "キーエンス",
+      "market": "JP",
+      "currency": "JPY"
+    },
+    {
+      "symbol": "6501.T",
+      "name": "日立製作所",
+      "market": "JP",
+      "currency": "JPY"
+    },
+    {
+      "symbol": "8058.T",
+      "name": "三菱商事",
+      "market": "JP",
+      "currency": "JPY"
+    },
+    {
+      "symbol": "9983.T",
+      "name": "ファーストリテイリング",
+      "market": "JP",
+      "currency": "JPY"
+    },
+    {
+      "symbol": "4063.T",
+      "name": "信越化学工業",
+      "market": "JP",
+      "currency": "JPY"
+    },
+    {
+      "symbol": "AAPL",
+      "name": "Apple",
+      "market": "US",
+      "currency": "USD"
+    },
+    {
+      "symbol": "MSFT",
+      "name": "Microsoft",
+      "market": "US",
+      "currency": "USD"
+    },
+    {
+      "symbol": "NVDA",
+      "name": "NVIDIA",
+      "market": "US",
+      "currency": "USD"
+    },
+    {
+      "symbol": "GOOGL",
+      "name": "Alphabet Class A",
+      "market": "US",
+      "currency": "USD"
+    },
+    {
+      "symbol": "AMZN",
+      "name": "Amazon",
+      "market": "US",
+      "currency": "USD"
+    },
+    {
+      "symbol": "META",
+      "name": "Meta Platforms",
+      "market": "US",
+      "currency": "USD"
+    },
+    {
+      "symbol": "AVGO",
+      "name": "Broadcom",
+      "market": "US",
+      "currency": "USD"
+    },
+    {
+      "symbol": "BRK-B",
+      "name": "Berkshire Hathaway (BRK.B)",
+      "market": "US",
+      "currency": "USD"
+    },
+    {
+      "symbol": "JPM",
+      "name": "JPMorgan Chase",
+      "market": "US",
+      "currency": "USD"
+    },
+    {
+      "symbol": "LLY",
+      "name": "Eli Lilly",
+      "market": "US",
+      "currency": "USD"
+    },
+    {
+      "symbol": "SPY",
+      "name": "S&P 500 ETF",
+      "market": "US",
+      "currency": "USD"
+    }
+  ],
+  "risk_constraints": {
+    "initial_capital_jpy": 1000000,
+    "max_risk_per_trade_pct": 1.0,
+    "max_position_pct": 20.0,
+    "min_risk_reward_ratio": 1.5,
+    "stop_loss_atr_multiplier": 2.0,
+    "take_profit_atr_multiplier": 3.5,
+    "avoid_overbought_rsi": 72.0,
+    "min_avg_volume": 100000,
+    "min_backtest_return_pct": 0.0,
+    "min_backtest_trades": 2
+  },
+  "verification_criteria": [
+    "全対象銘柄のうち70%以上で最新の市場データが取得できていること",
+    "BUYシグナル銘柄はすべて Entry > StopLoss かつ TakeProfit > Entry であること",
+    "BUYシグナル銘柄はすべて リスクリワード比 >= 1.5 を満たすこと",
+    "BUYシグナル銘柄はRSIが買われすぎ水準(72以上)でないこと",
+    "各BUYシグナルに対して1年分のバックテスト検証結果が添付されていること",
+    "BUYシグナル銘柄は1年バックテストがプラス収益かつ取引2回以上（負の証拠はSkepticが却下）であること",
+    "市場ベンチマーク（SPY）が下降トレンド時は米国株BUYの基準を厳格化すること",
+    "ネガティブニュース（決算悪化・不祥事・急落警戒等）が検出された場合は警告が付与されること"
+  ],
+  "worker_assignments": {
+    "worker_a_quant": {
+      "OWNS": "1年日足OHLCV取得・SMA/RSI/MACD/ATR算出・1年バックテスト実行（21銘柄）",
+      "NEVER": "ニュース感情判定・仮想台帳の更新・最終承認判断に触れない",
+      "DONE WHEN": "全銘柄の指標・120日チャート履歴・1年BT結果（trades/win_rate/return/DD）を算出完了",
+      "REPORT": "List[TechnicalResult] を Worker C および Skeptic へ提出"
+    },
+    "worker_b_research": {
+      "OWNS": "最新ヘッドライン取得・センチメント判定・警戒フラグ検知（21銘柄）",
+      "NEVER": "株価指標や損切り/利確水準の計算・仮想台帳の更新に触れない",
+      "DONE WHEN": "全銘柄のヘッドライン解析とリスクフラグ（下方修正/不祥事/急落）抽出完了",
+      "REPORT": "List[ResearchResult] を Worker C へ提出"
+    },
+    "worker_c_integrate": {
+      "OWNS": "定量＋ニュース統合・リスク基準ポジション計算・仮想台帳更新・MD/HTML/ダッシュボード生成",
+      "NEVER": "Skeptic の承認前に仮想売買台帳を書き換えない・却下銘柄を BUY に戻さない",
+      "DONE WHEN": "IntegratedSignal 一覧および各種レポート成果物を生成完了",
+      "REPORT": "List[IntegratedSignal] を Skeptic へ提出"
+    },
+    "verifier_skeptic": {
+      "OWNS": "全8項目の独立監査（データ率・価格整合性・R:R・RSI・リスク枠・1年BT証拠・マクロ地合い）",
+      "NEVER": "自分でシグナルや価格を直接書き換えない（証拠不足は必ず Planner へ差し戻す）",
+      "DONE WHEN": "全8項目の PASS/FAIL と証拠・却下銘柄リストを確定",
+      "REPORT": "VerificationReport (approved / rejected_symbols / rework_instructions) を Planner へ返却"
+    }
+  },
+  "replan_notes": null,
+  "exclude_buy_symbols": []
+}
