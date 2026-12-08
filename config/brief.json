@@ -6,7 +6,7 @@
     "max_risk_per_trade_pct": 1.0,
     "max_position_pct": 20.0,
     "min_risk_reward_ratio": 1.5,
-    "stop_loss_atr_multiplier": 2.0,
+    "stop_loss_atr_multiplier": 2.5,
     "take_profit_atr_multiplier": 3.5,
     "avoid_overbought_rsi": 72.0,
     "min_avg_volume": 100000,
