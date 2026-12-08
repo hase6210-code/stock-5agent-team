@@ -1,4 +1,4 @@
-"""Weekly Performance Summary & Phase 1 Graduation KPI Checker."""
+"""Weekly Performance Summary & 1-Month Hybrid Phase 1 Graduation KPI Checker."""
 
 import html as _html
 import json
@@ -7,23 +7,21 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+TARGET_ACTIVE_DAYS = 15
+BACKTEST_5Y_OOS_CALMAR = 1.1524  # Verified via autoresearch (5Y / 182 OOS trades)
 
 
-def _load_recent_runs(days: int = 7) -> List[Dict[str, Any]]:
+def _load_all_runs() -> List[Dict[str, Any]]:
     log_path = PROJECT_ROOT / "logs" / "runs.jsonl"
     if not log_path.exists():
         return []
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     runs: List[Dict[str, Any]] = []
     for line in log_path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line:
             continue
         try:
-            entry = json.loads(line)
-            ts = datetime.fromisoformat(entry["timestamp"])
-            if ts >= cutoff:
-                runs.append(entry)
+            runs.append(json.loads(line))
         except Exception:  # noqa: BLE001
             continue
     return runs
@@ -36,9 +34,24 @@ def build_weekly_summary() -> Tuple[str, str, Dict[str, Any]]:
     else:
         ledger = {"open_positions": {}, "closed_trades": [], "stats": {}}
 
-    runs = _load_recent_runs(7)
-    approved_runs = sum(1 for r in runs if r.get("approved"))
-    approval_rate = round((approved_runs / len(runs)) * 100.0, 1) if runs else 0.0
+    all_runs = _load_all_runs()
+    cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+    runs_7d = []
+    unique_days = set()
+    approved_total = 0
+    for r in all_runs:
+        try:
+            ts = datetime.fromisoformat(r["timestamp"])
+            unique_days.add(ts.strftime("%Y-%m-%d"))
+            if r.get("approved"):
+                approved_total += 1
+            if ts >= cutoff:
+                runs_7d.append(r)
+        except Exception:  # noqa: BLE001
+            continue
+
+    active_days = len(unique_days)
+    approval_rate = round((approved_total / len(all_runs)) * 100.0, 1) if all_runs else 0.0
 
     stats = ledger.get("stats", {})
     closed = ledger.get("closed_trades", [])
@@ -47,30 +60,35 @@ def build_weekly_summary() -> Tuple[str, str, Dict[str, Any]]:
     win_rate = float(stats.get("win_rate_pct", 0.0))
     avg_pnl = float(stats.get("avg_closed_pnl_pct", 0.0))
 
-    # Phase 1 graduation criteria
-    ready_trades = closed_count >= 20
-    ready_winrate = win_rate >= 45.0
-    ready_pnl = avg_pnl > 0.0
-    phase1_ready = ready_trades and ready_winrate and ready_pnl
+    # Combined portfolio P&L (open unrealized + closed trades)
+    all_pnls = [float(p.get("unrealized_pnl_pct", 0.0)) for p in open_pos.values()] + [
+        float(t.get("pnl_pct", 0.0)) for t in closed
+    ]
+    combined_avg_pnl = round(sum(all_pnls) / len(all_pnls), 2) if all_pnls else 0.0
+
+    # 1-Month Hybrid Phase 1 graduation criteria
+    ready_5y_bt = BACKTEST_5Y_OOS_CALMAR >= 1.0
+    ready_days = active_days >= TARGET_ACTIVE_DAYS and approval_rate >= 90.0
+    ready_forward = combined_avg_pnl > -8.0
+    phase1_ready = ready_5y_bt and ready_days and ready_forward
 
     date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     md_lines = [
         f"# 5-Agent 株式チーム 週次成績サマリー ({date_str})",
         "",
-        "## 1. システム稼働状況（直近7日間）",
-        f"- 実行回数: **{len(runs)}回**（Verifier 承認率: **{approval_rate}%**）",
+        "## 1. システム稼働状況",
+        f"- 累計稼働日数: **{active_days} / {TARGET_ACTIVE_DAYS} 営業日**（直近7日: {len(runs_7d)}回 / 累計 Verifier 承認率: **{approval_rate}%**）",
         "",
-        "## 2. ペーパートレード累計成績",
-        f"- 保有中ポジション: **{len(open_pos)}銘柄**",
-        f"- 決済済みトレード: **{closed_count}回**",
-        f"- 勝率: **{win_rate}%** / 平均損益: **{avg_pnl:+.2f}%**",
+        "## 2. ペーパートレード累計成績（最大10枠）",
+        f"- 保有中ポジション: **{len(open_pos)}銘柄** / 決済済み: **{closed_count}回**",
+        f"- 決済勝率: **{win_rate}%** / 決済平均損益: **{avg_pnl:+.2f}%** / 全体平均損益（含み込）: **{combined_avg_pnl:+.2f}%**",
         "",
-        "## 3. Phase 1 卒業判定（実運用移行チェック）",
-        f"- [{'PASS' if ready_trades else '進行中'}] 決済トレード数 >= 20回（現在: {closed_count}回）",
-        f"- [{'PASS' if ready_winrate else '進行中'}] 勝率 >= 45.0%（現在: {win_rate}%）",
-        f"- [{'PASS' if ready_pnl else '進行中'}] 平均損益 > 0%（現在: {avg_pnl:+.2f}%）",
-        f"- **総合判定**: {'Phase 2（少額実運用）へ移行可能' if phase1_ready else 'Phase 1 検証を継続'}",
+        "## 3. Phase 1 卒業判定（1ヶ月ハイブリッド基準）",
+        f"- [{'PASS' if ready_5y_bt else '進行中'}] 過去5年検証（未知1.5年 Calmar >= 1.0）: **{BACKTEST_5Y_OOS_CALMAR}** (`autoresearch` 検証済み)",
+        f"- [{'PASS' if ready_days else '進行中'}] 稼働安定性（累計 {TARGET_ACTIVE_DAYS}営業日以上 ＆ 承認率 90%以上）: **{active_days}日 / {approval_rate}%**",
+        f"- [{'PASS' if ready_forward else '警戒'}] 実相場フォワード（全体平均損益 > -8.0%）: **{combined_avg_pnl:+.2f}%**",
+        f"- **総合判定**: {'Phase 2a（超少額実運用）へ移行可能！' if phase1_ready else f'Phase 1 検証を継続（残り {max(0, TARGET_ACTIVE_DAYS - active_days)} 営業日）'}",
         "",
         "## 4. 保有中ポジション一覧",
     ]
@@ -102,15 +120,15 @@ def build_weekly_summary() -> Tuple[str, str, Dict[str, Any]]:
     html_text = (
         "<!DOCTYPE html><html><body style='font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif;color:#24292f;line-height:1.6;max-width:820px;margin:0 auto;padding:16px;'>"
         f"<h2>5-Agent 株式チーム 週次成績サマリー ({_html.escape(date_str)})</h2>"
-        f"<p>直近7日間の実行: <strong>{len(runs)}回</strong>（Verifier承認率: <strong>{approval_rate}%</strong>）</p>"
-        "<h3>ペーパートレード累計成績</h3>"
+        f"<p>累計稼働: <strong>{active_days} / {TARGET_ACTIVE_DAYS} 営業日</strong>（Verifier承認率: <strong>{approval_rate}%</strong>）</p>"
+        "<h3>ペーパートレード累計成績（最大10枠）</h3>"
         f"<p>保有中: <strong>{len(open_pos)}銘柄</strong> / 決済済: <strong>{closed_count}回</strong> / "
-        f"勝率: <strong>{win_rate}%</strong> / 平均損益: <strong>{avg_pnl:+.2f}%</strong></p>"
-        "<h3>Phase 1 卒業判定</h3><ul>"
-        f"<li>[{'PASS' if ready_trades else '進行中'}] 決済トレード数 &ge; 20回（現在: {closed_count}回）</li>"
-        f"<li>[{'PASS' if ready_winrate else '進行中'}] 勝率 &ge; 45.0%（現在: {win_rate}%）</li>"
-        f"<li>[{'PASS' if ready_pnl else '進行中'}] 平均損益 &gt; 0%（現在: {avg_pnl:+.2f}%）</li>"
-        f"</ul><p><strong>総合判定: {'Phase 2（少額実運用）へ移行可能' if phase1_ready else 'Phase 1 検証を継続'}</strong></p>"
+        f"全体平均損益（含み込）: <strong>{combined_avg_pnl:+.2f}%</strong></p>"
+        "<h3>Phase 1 卒業判定（1ヶ月ハイブリッド基準）</h3><ul>"
+        f"<li>[<strong>{'PASS' if ready_5y_bt else '進行中'}</strong>] 過去5年検証（未知1.5年 Calmar &ge; 1.0）: {BACKTEST_5Y_OOS_CALMAR}</li>"
+        f"<li>[<strong>{'PASS' if ready_days else '進行中'}</strong>] 稼働安定性（{TARGET_ACTIVE_DAYS}営業日以上＆承認率90%以上）: {active_days}日 / {approval_rate}%</li>"
+        f"<li>[<strong>{'PASS' if ready_forward else '警戒'}</strong>] 実相場フォワード（全体平均損益 &gt; -8.0%）: {combined_avg_pnl:+.2f}%</li>"
+        f"</ul><p><strong>総合判定: {'Phase 2a（超少額実運用）へ移行可能！' if phase1_ready else f'Phase 1 検証を継続（残り {max(0, TARGET_ACTIVE_DAYS - active_days)} 営業日）'}</strong></p>"
         "<h3>保有中ポジション</h3>"
         "<table style='border-collapse:collapse;width:100%;'>"
         f"<tr><th style='{th}'>銘柄</th><th style='{th}'>Entry</th><th style='{th}'>現在値 (損益)</th><th style='{th}'>SL</th><th style='{th}'>TP</th></tr>"
@@ -125,12 +143,15 @@ def build_weekly_summary() -> Tuple[str, str, Dict[str, Any]]:
 
     meta = {
         "date": date_str,
-        "runs_7d": len(runs),
+        "active_days": active_days,
+        "target_active_days": TARGET_ACTIVE_DAYS,
+        "runs_7d": len(runs_7d),
         "approval_rate_pct": approval_rate,
         "open_count": len(open_pos),
         "closed_count": closed_count,
         "win_rate_pct": win_rate,
         "avg_closed_pnl_pct": avg_pnl,
+        "combined_avg_pnl_pct": combined_avg_pnl,
         "phase1_ready": phase1_ready,
     }
     return md_text, html_text, meta

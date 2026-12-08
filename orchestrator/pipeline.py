@@ -111,6 +111,7 @@ def run_5agent_pipeline(
             initial_capital_jpy=float(
                 brief.get("risk_constraints", {}).get("initial_capital_jpy", 1000000)
             ),
+            max_positions=int(brief.get("delivery", {}).get("max_paper_positions", 10)),
         )
 
     # 6. Write Verified Deliverables (L4 Outputs)
@@ -126,6 +127,16 @@ def run_5agent_pipeline(
     report_html_path = out_dir / "report.html"
     report_html_path.write_text(report_html, encoding="utf-8")
 
+    # Count unique active trading days from runs.jsonl for Phase 1 1-month progress
+    log_file = PROJECT_ROOT / "logs" / "runs.jsonl"
+    active_dates = {date_str}
+    if log_file.exists():
+        for ln in log_file.read_text(encoding="utf-8").splitlines():
+            try:
+                active_dates.add(json.loads(ln)["timestamp"][:10])
+            except Exception:  # noqa: BLE001
+                continue
+
     # Build interactive self-contained HTML dashboard (outputs/dashboard.html + docs/index.html for mobile web)
     dashboard_path = build_dashboard_html(
         plan=plan,
@@ -133,6 +144,7 @@ def run_5agent_pipeline(
         verification=verification,
         ledger=ledger,
         output_path=PROJECT_ROOT / "outputs" / "dashboard.html",
+        active_days=len(active_dates),
     )
     docs_index = PROJECT_ROOT / "docs" / "index.html"
     docs_index.parent.mkdir(parents=True, exist_ok=True)

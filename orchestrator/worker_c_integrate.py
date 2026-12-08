@@ -107,6 +107,7 @@ class IntegrateWorker:
         ledger_path: Path,
         signals: List[IntegratedSignal],
         initial_capital_jpy: float = 1000000.0,
+        max_positions: int = 10,
     ) -> Dict[str, Any]:
         """Updates virtual paper-trading ledger (zero real money risk)."""
         if ledger_path.exists():
@@ -156,12 +157,12 @@ class IntegrateWorker:
         for sym in to_close:
             ledger["open_positions"].pop(sym, None)
 
-        # 2. Open new virtual positions for VERIFIED BUY signals (max 5 concurrent)
+        # 2. Open new virtual positions for VERIFIED BUY signals (up to max_positions concurrent)
         for sig in signals:
             if (
                 sig.action == "BUY"
                 and sig.symbol not in ledger["open_positions"]
-                and len(ledger["open_positions"]) < 5
+                and len(ledger["open_positions"]) < max_positions
                 and sig.entry_price
                 and sig.stop_loss
                 and sig.take_profit

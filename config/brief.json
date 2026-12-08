@@ -30,6 +30,7 @@
   ],
   "delivery": {
     "email_recipient": "",
-    "paper_trading_enabled": true
+    "paper_trading_enabled": true,
+    "max_paper_positions": 10
   }
 }

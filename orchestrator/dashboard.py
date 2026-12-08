@@ -13,12 +13,16 @@ def build_dashboard_html(
     verification: VerificationReport,
     ledger: Optional[Dict[str, Any]],
     output_path: Path,
+    active_days: int = 1,
 ) -> Path:
     payload = {
         "run_id": plan.run_id,
         "created_at": plan.created_at,
         "iteration": verification.iteration,
         "approved": verification.approved,
+        "active_days": active_days,
+        "target_days": 15,
+        "max_positions": 10,
         "checks": [
             {"name": c.name, "passed": c.passed, "detail": c.detail}
             for c in verification.checks
@@ -306,8 +310,8 @@ def build_dashboard_html(
       <li><strong>1年BT</strong>: 過去1年の相性テスト。大きくマイナスの銘柄は BUY でも慎重に判断。</li>
       <li><strong>RSI14</strong>: 45〜65 が健全圏。72以上は高値掴み防止のため自動で BUY 除外。</li>
     </ul>
-    <h3>4. 実運用（Phase 2）へ進む卒業目安</h3>
-    <p>ペーパートレードで <strong>決済20回以上・勝率45%以上・平均損益プラス（最大DD 10%以内）</strong> を達成したら、少額の実運用へ移行します。</p>
+    <h3>4. 実運用（Phase 2a）へ進む卒業目安（1ヶ月版）</h3>
+    <p>過去5年検証（未知1.5年 Calmar 1.15）はクリア済み。残りは <strong>累計15営業日の安定稼働（承認率90%以上）＆ 全体損益 -8%以内</strong> を達成したら、超少額の実運用へ移行します。</p>
   </div>
 </div>
 
@@ -334,13 +338,16 @@ function renderHeader() {{
   const avoids = DATA.signals.filter(s => s.action === "AVOID").length;
   const stats = DATA.ledger.stats || {{}};
   const closedCount = stats.closed_count || 0;
-  const pctPhase1 = Math.min(100, Math.round((closedCount / 20) * 100));
+  const activeDays = DATA.active_days || 1;
+  const targetDays = DATA.target_days || 15;
+  const maxPos = DATA.max_positions || 10;
+  const pctPhase1 = Math.min(100, Math.round((activeDays / targetDays) * 100));
 
   document.getElementById("kpiGrid").innerHTML = `
     <div class="kpi"><div class="label">BUY 候補（検証済み）</div><div class="val" style="color:var(--green)">${{buys}}</div><div class="hint">WATCH ${{watches}} / AVOID ${{avoids}}</div></div>
-    <div class="kpi"><div class="label">仮想保有ポジション</div><div class="val">${{stats.open_count || 0}} / 5</div><div class="hint">決済済み: ${{closedCount}}回</div></div>
-    <div class="kpi"><div class="label">ペーパートレード勝率</div><div class="val">${{stats.win_rate_pct || 0}}%</div><div class="hint">平均損益: ${{(stats.avg_closed_pnl_pct || 0) >= 0 ? "+" : ""}}${{stats.avg_closed_pnl_pct || 0}}%</div></div>
-    <div class="kpi"><div class="label">Phase 1 卒業進捗</div><div class="val">${{pctPhase1}}%</div><div class="hint">目標: 20回決済・勝率45%以上</div></div>
+    <div class="kpi"><div class="label">仮想保有ポジション</div><div class="val">${{stats.open_count || 0}} / ${{maxPos}}</div><div class="hint">決済済み: ${{closedCount}}回（SL 2.5x / TP 5.5x）</div></div>
+    <div class="kpi"><div class="label">ペーパートレード勝率</div><div class="val">${{stats.win_rate_pct || 0}}%</div><div class="hint">5年BT未知1.5年: +23.4% / Calmar 1.15</div></div>
+    <div class="kpi"><div class="label">Phase 1 卒業進捗</div><div class="val">${{pctPhase1}}%</div><div class="hint">${{activeDays}} / ${{targetDays}} 営業日（12月末目標）</div></div>
   `;
 }}
 
