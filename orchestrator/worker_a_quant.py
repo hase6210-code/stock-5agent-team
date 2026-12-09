@@ -9,16 +9,16 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from orchestrator.models import BacktestSummary, TechnicalResult, TickerInfo
+from orchestrator.models import BacktestSummary, MacroSnapshot, TechnicalResult, TickerInfo
 
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
 
 
-def _fetch_yahoo_daily(symbol: str, timeout: int = 15) -> List[Dict[str, Any]]:
+def _fetch_yahoo_daily(symbol: str, timeout: int = 15, range_str: str = "1y") -> List[Dict[str, Any]]:
     encoded = urllib.parse.quote(symbol, safe="")
     url = (
         f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}"
-        "?range=1y&interval=1d&includePrePost=false"
+        f"?range={range_str}&interval=1d&includePrePost=false"
     )
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -356,6 +356,88 @@ class QuantWorker:
                 score=0,
                 error=str(exc),
             )
+
+    def fetch_macro_indicators(
+        self,
+        outlook_2027: Optional[Dict[str, Any]] = None,
+        timeout: int = 15,
+    ) -> MacroSnapshot:
+        """Fetches ^TNX (US 10Y yield) and CL=F (WTI crude oil) in parallel for 2027 macro radar."""
+        triggers = (outlook_2027 or {}).get("macro_triggers", {})
+        us10y_cfg = triggers.get("us10y_yield", {})
+        wti_cfg = triggers.get("wti_oil", {})
+
+        us10y_sym = us10y_cfg.get("symbol", "^TNX")
+        wti_sym = wti_cfg.get("symbol", "CL=F")
+        us10y_warn = float(us10y_cfg.get("warn_level", 4.85))
+        us10y_danger = float(us10y_cfg.get("danger_level", 5.0))
+        wti_warn = float(wti_cfg.get("warn_level", 105.0))
+        wti_danger = float(wti_cfg.get("danger_level", 120.0))
+
+        def _fetch_latest(sym: str) -> Tuple[Optional[float], str, Optional[str]]:
+            try:
+                bars = _fetch_yahoo_daily(sym, timeout=timeout, range_str="1mo")
+                if not bars:
+                    return None, "N/A", f"{sym}: empty bars"
+                latest = bars[-1]
+                return float(latest["close"]), str(latest["date"]), None
+            except Exception as exc:  # noqa: BLE001
+                return None, "N/A", f"{sym}: {exc}"
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            fut_tnx = pool.submit(_fetch_latest, us10y_sym)
+            fut_wti = pool.submit(_fetch_latest, wti_sym)
+            tnx_val, tnx_date, tnx_err = fut_tnx.result()
+            wti_val, wti_date, wti_err = fut_wti.result()
+
+        snap = MacroSnapshot()
+        if tnx_err:
+            snap.us10y_status = "N/A"
+            snap.errors.append(tnx_err)
+        elif tnx_val is not None:
+            # Yahoo ^TNX is normally in % (e.g. 4.35); normalize if quoted x10
+            norm_tnx = tnx_val / 10.0 if tnx_val > 20.0 else tnx_val
+            snap.us10y_yield = round(norm_tnx, 3)
+            snap.us10y_date = tnx_date
+            if snap.us10y_yield >= us10y_danger:
+                snap.us10y_status = "DANGER"
+                snap.warning_active = True
+                snap.danger_active = True
+                snap.alerts.append(
+                    f"米10年債利回り({us10y_sym})が危険水準: {snap.us10y_yield:.2f}% >= {us10y_danger:.2f}%"
+                )
+            elif snap.us10y_yield >= us10y_warn:
+                snap.us10y_status = "WARN"
+                snap.warning_active = True
+                snap.alerts.append(
+                    f"米10年債利回り({us10y_sym})が警戒水準: {snap.us10y_yield:.2f}% >= {us10y_warn:.2f}%"
+                )
+            else:
+                snap.us10y_status = "OK"
+
+        if wti_err:
+            snap.wti_status = "N/A"
+            snap.errors.append(wti_err)
+        elif wti_val is not None:
+            snap.wti_oil = round(wti_val, 2)
+            snap.wti_date = wti_date
+            if snap.wti_oil >= wti_danger:
+                snap.wti_status = "DANGER"
+                snap.warning_active = True
+                snap.danger_active = True
+                snap.alerts.append(
+                    f"WTI原油({wti_sym})が危険水準: ${snap.wti_oil:.2f} >= ${wti_danger:.0f}"
+                )
+            elif snap.wti_oil >= wti_warn:
+                snap.wti_status = "WARN"
+                snap.warning_active = True
+                snap.alerts.append(
+                    f"WTI原油({wti_sym})が警戒水準: ${snap.wti_oil:.2f} >= ${wti_warn:.0f}"
+                )
+            else:
+                snap.wti_status = "OK"
+
+        return snap
 
     def run(
         self,

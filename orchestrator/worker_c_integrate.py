@@ -10,6 +10,7 @@ from orchestrator.llm_client import call_gemini
 from orchestrator.models import (
     ExecutionPlan,
     IntegratedSignal,
+    MacroSnapshot,
     ResearchResult,
     TechnicalResult,
     VerificationReport,
@@ -22,21 +23,43 @@ class IntegrateWorker:
         plan: ExecutionPlan,
         quant_results: List[TechnicalResult],
         research_results: List[ResearchResult],
+        macro: Optional[MacroSnapshot] = None,
+        open_positions: Optional[Dict[str, Any]] = None,
     ) -> List[IntegratedSignal]:
         research_map = {r.symbol: r for r in research_results}
+        ticker_theme_map = {t.symbol: t.theme for t in plan.tickers}
+        themes_cfg = (plan.outlook_2027 or {}).get("themes", {})
+
         rc = plan.risk_constraints
         max_risk_pct = float(rc.get("max_risk_per_trade_pct", 1.0))
         max_pos_pct = float(rc.get("max_position_pct", 20.0))
         strict_mode = bool(rc.get("strict_mode", False))
+        macro_warn_min_score = int(rc.get("macro_warn_min_equity_score", 75))
+        macro_warn_max_pos = float(rc.get("macro_warn_max_equity_pos_pct", 15.0))
+        max_crowded_buys = int(rc.get("max_crowded_tech_buys", 3))
+        macro_warning = bool(macro and (macro.warning_active or macro.danger_active))
 
         signals: List[IntegratedSignal] = []
         for q in quant_results:
             r = research_map.get(q.symbol)
             sentiment = r.sentiment_label if r else "NEUTRAL"
             risk_flags = list(r.risk_flags) if r else []
+            reasons = list(q.reasons)
 
-            # Combine technical score + news sentiment
-            combined_score = q.score
+            theme_key = ticker_theme_map.get(q.symbol, "QUALITY_VALUE")
+            theme_meta = themes_cfg.get(theme_key, {})
+            theme_label = theme_meta.get("label", theme_key)
+            theme_short = theme_meta.get("short_label", theme_label)
+            score_bonus = int(theme_meta.get("score_bonus", 0))
+            pos_size_mult = float(theme_meta.get("pos_size_mult", 1.0))
+            defensive = bool(theme_meta.get("defensive", False))
+            crowded_group = theme_meta.get("crowded_group")
+            core_2027 = bool(theme_meta.get("core_2027", False))
+
+            # Combine technical score + news sentiment + 2027 outlook theme bonus
+            combined_score = q.score + score_bonus
+            if score_bonus != 0:
+                reasons.append(f"2027テーマ補正（{theme_short}: {score_bonus:+d}）")
             if sentiment == "BULLISH":
                 combined_score += 8
             elif sentiment == "CAUTIOUS":
@@ -56,8 +79,14 @@ class IntegrateWorker:
                 action = "WATCH"
             if strict_mode and action == "BUY" and combined_score < 75:
                 action = "WATCH"
+            # 2027 Macro warning guard: non-defensive equities need score >= macro_warn_min_score
+            if macro_warning and not defensive and action == "BUY" and combined_score < macro_warn_min_score:
+                action = "WATCH"
+                reasons.append(
+                    f"2027マクロ警告点灯中のため非防衛株スコア基準({macro_warn_min_score}+)未達でWATCH降格"
+                )
 
-            # Risk-based position sizing: risk_pct / stop_distance_pct, capped at max_position_pct
+            # Risk-based position sizing: risk_pct / stop_distance_pct * theme_mult, capped at effective max
             pos_size_pct = 0.0
             if (
                 action == "BUY"
@@ -67,8 +96,13 @@ class IntegrateWorker:
             ):
                 stop_dist_pct = ((q.entry_price - q.stop_loss) / q.entry_price) * 100.0
                 if stop_dist_pct > 0:
-                    raw_pos = (max_risk_pct / stop_dist_pct) * 100.0
-                    pos_size_pct = round(min(max_pos_pct, max(2.0, raw_pos)), 1)
+                    raw_pos = (max_risk_pct / stop_dist_pct) * 100.0 * pos_size_mult
+                    effective_max = (
+                        min(max_pos_pct, macro_warn_max_pos)
+                        if (macro_warning and not defensive)
+                        else max_pos_pct
+                    )
+                    pos_size_pct = round(min(effective_max, max(2.0, raw_pos)), 1)
 
             signals.append(
                 IntegratedSignal(
@@ -86,7 +120,7 @@ class IntegrateWorker:
                     take_profit=q.take_profit,
                     risk_reward=q.risk_reward,
                     position_size_pct=pos_size_pct,
-                    technical_reasons=q.reasons,
+                    technical_reasons=reasons,
                     news_sentiment=sentiment,
                     risk_flags=risk_flags,
                     backtest=asdict(q.backtest) if q.backtest else None,
@@ -94,11 +128,32 @@ class IntegrateWorker:
                     rsi14=q.rsi14,
                     trend=q.trend,
                     history=q.history,
+                    theme=theme_key,
+                    theme_label=theme_label,
+                    theme_short_label=theme_short,
+                    defensive=defensive,
+                    crowded_group=crowded_group,
+                    core_2027=core_2027,
                 )
             )
 
         # Sort BUY first, then WATCH, then AVOID, descending by confidence_score
         order = {"BUY": 0, "WATCH": 1, "AVOID": 2}
+        signals.sort(key=lambda s: (order.get(s.action, 9), -s.confidence_score))
+
+        # Enforce BIG_TECH_AI simultaneous BUY cap (keep highest-confidence candidates)
+        crowded_buy_count = 0
+        for s in signals:
+            if s.action == "BUY" and s.crowded_group == "BIG_TECH_AI":
+                if crowded_buy_count >= max_crowded_buys:
+                    s.action = "WATCH"
+                    s.position_size_pct = 0.0
+                    s.technical_reasons.append(
+                        f"BIG_TECH_AI同時BUY上限({max_crowded_buys}銘柄)超過のためWATCH降格"
+                    )
+                else:
+                    crowded_buy_count += 1
+
         signals.sort(key=lambda s: (order.get(s.action, 9), -s.confidence_score))
         return signals
 
@@ -108,6 +163,7 @@ class IntegrateWorker:
         signals: List[IntegratedSignal],
         initial_capital_jpy: float = 1000000.0,
         max_positions: int = 10,
+        max_crowded_positions: int = 4,
     ) -> Dict[str, Any]:
         """Updates virtual paper-trading ledger (zero real money risk)."""
         if ledger_path.exists():
@@ -157,6 +213,17 @@ class IntegrateWorker:
         for sym in to_close:
             ledger["open_positions"].pop(sym, None)
 
+        # Count current BIG_TECH_AI open positions (cap at max_crowded_positions)
+        def _is_crowded(sym: str, pos_obj: Dict[str, Any]) -> bool:
+            if pos_obj.get("crowded_group") == "BIG_TECH_AI":
+                return True
+            sig_obj = signal_map.get(sym)
+            return bool(sig_obj and sig_obj.crowded_group == "BIG_TECH_AI")
+
+        crowded_open_count = sum(
+            1 for sym, pos in ledger["open_positions"].items() if _is_crowded(sym, pos)
+        )
+
         # 2. Open new virtual positions for VERIFIED BUY signals (up to max_positions concurrent)
         for sig in signals:
             if (
@@ -167,11 +234,15 @@ class IntegrateWorker:
                 and sig.stop_loss
                 and sig.take_profit
             ):
+                if sig.crowded_group == "BIG_TECH_AI" and crowded_open_count >= max_crowded_positions:
+                    continue
                 ledger["open_positions"][sig.symbol] = {
                     "symbol": sig.symbol,
                     "name": sig.name,
                     "market": sig.market,
                     "currency": sig.currency,
+                    "theme": sig.theme,
+                    "crowded_group": sig.crowded_group,
                     "entry_date": sig.as_of,
                     "entry_price": sig.entry_price,
                     "last_price": sig.close,
@@ -180,6 +251,8 @@ class IntegrateWorker:
                     "position_size_pct": sig.position_size_pct,
                     "unrealized_pnl_pct": 0.0,
                 }
+                if sig.crowded_group == "BIG_TECH_AI":
+                    crowded_open_count += 1
 
         closed = ledger["closed_trades"]
         wins = sum(1 for t in closed if t["pnl_pct"] > 0)
@@ -202,6 +275,7 @@ class IntegrateWorker:
         signals: List[IntegratedSignal],
         verification: VerificationReport,
         ledger: Optional[Dict[str, Any]] = None,
+        macro: Optional[MacroSnapshot] = None,
     ) -> str:
         buys = [s for s in signals if s.action == "BUY"]
         watches = [s for s in signals if s.action == "WATCH"]
@@ -230,6 +304,23 @@ class IntegrateWorker:
             "",
         ]
 
+        if macro:
+            tnx_s = f"{macro.us10y_yield:.2f}% ({macro.us10y_status})" if macro.us10y_yield is not None else "N/A"
+            wti_s = f"${macro.wti_oil:.2f} ({macro.wti_status})" if macro.wti_oil is not None else "N/A"
+            capex_s = (
+                f"{len(macro.capex_cut_symbols)}件 ({', '.join(macro.capex_cut_symbols)})"
+                if macro.capex_cut_symbols
+                else "0件 (OK)"
+            )
+            radar_state = "危険警戒 (DANGER)" if macro.danger_active else ("警戒点灯 (WARN)" if macro.warning_active else "正常圏 (ALL CLEAR)")
+            lines.extend([
+                "## 2027 機関投資家マクロ警告レーダー",
+                "",
+                f"- **総合ステータス**: **{radar_state}**",
+                f"- **米10年債利回り (`^TNX`)**: {tnx_s} / **WTI原油 (`CL=F`)**: {wti_s} / **Big Tech CapEx削減警戒**: {capex_s}",
+                "",
+            ])
+
         if ai_comment:
             lines.extend(["## Gemini エグゼクティブ要約", "", ai_comment, ""])
 
@@ -251,6 +342,8 @@ class IntegrateWorker:
             lines.append("")
             for s in buys:
                 lines.append(f"### {s.symbol}（{s.name}）の詳細根拠")
+                if s.theme_label:
+                    lines.append(f"- [2027テーマ] {s.theme_label}")
                 for reason in s.technical_reasons:
                     lines.append(f"- [テクニカル] {reason}")
                 lines.append(f"- [ニュース] センチメント: `{s.news_sentiment}`")
@@ -298,6 +391,7 @@ class IntegrateWorker:
         signals: List[IntegratedSignal],
         verification: VerificationReport,
         ledger: Optional[Dict[str, Any]] = None,
+        macro: Optional[MacroSnapshot] = None,
     ) -> str:
         """Renders an email-ready HTML report with inline CSS for crisp table rendering."""
         import html as _html
@@ -319,6 +413,20 @@ class IntegrateWorker:
         badge_color = "#1a7f37" if verification.approved else "#cf222e"
         status_text = "APPROVED (検証済み)" if verification.approved else "NEEDS REVIEW (要確認)"
 
+        macro_banner = ""
+        if macro:
+            tnx_s = f"{macro.us10y_yield:.2f}% ({macro.us10y_status})" if macro.us10y_yield is not None else "N/A"
+            wti_s = f"${macro.wti_oil:.2f} ({macro.wti_status})" if macro.wti_oil is not None else "N/A"
+            capex_s = f"{len(macro.capex_cut_symbols)}件"
+            bg = "#ffebe9" if macro.danger_active else ("#fff8c5" if macro.warning_active else "#dafbe1")
+            border = "#cf222e" if macro.danger_active else ("#9a6700" if macro.warning_active else "#1a7f37")
+            macro_banner = (
+                f"<div style='border:1px solid {border};background:{bg};padding:10px 12px;border-radius:8px;margin-bottom:14px;font-size:13px;'>"
+                f"<strong>2027 機関投資家マクロ警告レーダー:</strong> "
+                f"米10年債 {_html.escape(tnx_s)} / WTI原油 {_html.escape(wti_s)} / Big Tech CapEx削減警戒 {_html.escape(capex_s)}"
+                f"</div>"
+            )
+
         parts: List[str] = [
             "<!DOCTYPE html><html><body style='font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif;color:#24292f;line-height:1.6;max-width:860px;margin:0 auto;padding:16px;'>",
             "<h2 style='margin:0 0 8px 0;'>5-Agent 株式デイリーシグナルレポート</h2>",
@@ -334,6 +442,7 @@ class IntegrateWorker:
             f"Run ID: <code>{_html.escape(plan.run_id)}</code> (Iteration {verification.iteration}) | "
             f"Verifier: <strong style='color:{badge_color};'>{status_text}</strong> | "
             f"BUY: <strong>{len(buys)}</strong> / WATCH: {len(watches)} / AVOID: {len(avoids)}</p>",
+            macro_banner,
             "<h3 style='margin:20px 0 8px 0;'>1. BUY シグナル候補（検証済み）</h3>",
         ]
 

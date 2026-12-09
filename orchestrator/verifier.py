@@ -1,11 +1,12 @@
 """Independent Skeptic / Verifier Agent: Evidence-based auditor that never mutates signals directly."""
 
-from typing import List
+from typing import Any, Dict, List, Optional
 
 from orchestrator.llm_client import call_gemini
 from orchestrator.models import (
     ExecutionPlan,
     IntegratedSignal,
+    MacroSnapshot,
     TechnicalResult,
     VerificationCheck,
     VerificationReport,
@@ -18,6 +19,8 @@ class VerifierAgent:
         plan: ExecutionPlan,
         quant_results: List[TechnicalResult],
         signals: List[IntegratedSignal],
+        macro: Optional[MacroSnapshot] = None,
+        open_positions: Optional[Dict[str, Any]] = None,
     ) -> VerificationReport:
         rc = plan.risk_constraints
         min_rr = float(rc.get("min_risk_reward_ratio", 1.5))
@@ -25,6 +28,10 @@ class VerifierAgent:
         max_pos_pct = float(rc.get("max_position_pct", 20.0))
         min_bt_ret = float(rc.get("min_backtest_return_pct", 0.0))
         min_bt_trades = int(rc.get("min_backtest_trades", 2))
+        macro_warn_min_score = int(rc.get("macro_warn_min_equity_score", 75))
+        macro_warn_max_pos = float(rc.get("macro_warn_max_equity_pos_pct", 15.0))
+        max_crowded_buys = int(rc.get("max_crowded_tech_buys", 3))
+        max_crowded_pos = int(rc.get("max_crowded_tech_positions", 4))
 
         checks: List[VerificationCheck] = []
         rework: List[str] = []
@@ -151,15 +158,15 @@ class VerifierAgent:
             rework.append(f"1年BT期待値未達のBUY候補を却下してWATCHへ降格: {', '.join(weak_bt_details)}")
             rejected_symbols.extend(weak_bt)
 
-        # 8. Macro Regime Check (SPY benchmark trend for US BUY candidates)
+        # 8. Macro Regime Check (SPY benchmark trend for US non-defensive BUY candidates)
         spy_q = quant_map.get("SPY")
         macro_bad: List[str] = []
         if spy_q and spy_q.error is None and spy_q.trend == "DOWNTREND":
             for s in buys:
-                if s.market == "US" and s.confidence_score < 85:
+                if s.market == "US" and not s.defensive and s.confidence_score < 85:
                     macro_bad.append(s.symbol)
             macro_detail = (
-                "SPY下降トレンド中だが米国BUY候補は高スコア(85+)のみ"
+                "SPY下降トレンド中だが米国非防衛BUY候補は高スコア(85+)のみ"
                 if not macro_bad
                 else f"SPY下降トレンド中に低スコア米国BUYを検出: {', '.join(macro_bad)}"
             )
@@ -180,12 +187,79 @@ class VerifierAgent:
             rework.append(f"SPY下降局面のため基準未満の米国株BUYを除外: {', '.join(macro_bad)}")
             rejected_symbols.extend(macro_bad)
 
+        # 9. 2027 3-Macro Warning Radar Audit (^TNX, CL=F, Big Tech CapEx Cut)
+        tnx_str = f"{macro.us10y_yield:.2f}%" if (macro and macro.us10y_yield is not None) else "N/A"
+        wti_str = f"${macro.wti_oil:.2f}" if (macro and macro.wti_oil is not None) else "N/A"
+        capex_cnt = len(macro.capex_cut_symbols) if macro else 0
+        macro_2027_bad: List[str] = []
+        if macro and (macro.warning_active or macro.danger_active):
+            for s in buys:
+                if not s.defensive and (
+                    s.confidence_score < macro_warn_min_score or s.position_size_pct > macro_warn_max_pos
+                ):
+                    macro_2027_bad.append(s.symbol)
+            macro_2027_ok = len(macro_2027_bad) == 0
+            macro_2027_detail = (
+                f"警告点灯中(米10年債={tnx_str}, WTI={wti_str}, CapEx削減={capex_cnt}件) — 非防衛BUYはスコア{macro_warn_min_score}+＆枠<={macro_warn_max_pos}%を遵守"
+                if macro_2027_ok
+                else f"マクロ警告中の非防衛BUY基準違反: {', '.join(macro_2027_bad)}"
+            )
+        else:
+            macro_2027_ok = True
+            macro_2027_detail = f"正常圏 (米10年債={tnx_str}, WTI={wti_str}, CapEx削減={capex_cnt}件)"
+
+        checks.append(
+            VerificationCheck(
+                name="2027 3大マクロ警告監査 (米10年債/WTI原油/CapEx削減)",
+                passed=macro_2027_ok,
+                detail=macro_2027_detail,
+            )
+        )
+        if not macro_2027_ok:
+            rework.append(f"2027マクロ警告中の非防衛BUY基準違反を除外: {', '.join(macro_2027_bad)}")
+            rejected_symbols.extend(macro_2027_bad)
+
+        # 10. Mega-Tech / AI Semiconductor Concentration Audit (BIG_TECH_AI)
+        ticker_theme_map = {t.symbol: t.theme for t in plan.tickers}
+        themes_cfg = (plan.outlook_2027 or {}).get("themes", {})
+        crowded_buys = [s for s in buys if s.crowded_group == "BIG_TECH_AI"]
+        open_crowded_syms = [
+            sym
+            for sym, pos in (open_positions or {}).items()
+            if (
+                pos.get("crowded_group") == "BIG_TECH_AI"
+                or themes_cfg.get(ticker_theme_map.get(sym, ""), {}).get("crowded_group") == "BIG_TECH_AI"
+            )
+        ]
+        crowded_buy_ok = len(crowded_buys) <= max_crowded_buys
+        crowded_pos_ok = len(open_crowded_syms) <= max_crowded_pos
+        conc_ok = crowded_buy_ok and crowded_pos_ok
+        conc_detail = (
+            f"BIG_TECH_AI 同時BUY={len(crowded_buys)}/{max_crowded_buys}銘柄 | "
+            f"保有枠={len(open_crowded_syms)}/{max_crowded_pos}枠"
+        )
+        checks.append(
+            VerificationCheck(
+                name=f"メガテック・AI半導体 集中リスク監査 (BUY<={max_crowded_buys} / 保有<={max_crowded_pos})",
+                passed=conc_ok,
+                detail=conc_detail,
+            )
+        )
+        if not crowded_buy_ok:
+            excess = [s.symbol for s in crowded_buys[max_crowded_buys:]]
+            rework.append(f"BIG_TECH_AI同時BUY上限({max_crowded_buys})超過分を除外: {', '.join(excess)}")
+            rejected_symbols.extend(excess)
+        if not crowded_pos_ok:
+            rework.append(
+                f"BIG_TECH_AI保有枠が上限({max_crowded_pos})を超過 ({len(open_crowded_syms)}枠): 新規BUYを停止"
+            )
+
         # Optional cross-model LLM Skeptic (runs ONLY on final BUY candidates to save quota/cost)
         approved = all(c.passed for c in checks)
         if approved and buys:
             buy_brief = "\n".join(
                 f"- {s.symbol} ({s.name}): close={s.close}, RSI={s.rsi14}, score={s.confidence_score}, "
-                f"1Y_BT={s.backtest}"
+                f"theme={s.theme_short_label or s.theme}, 1Y_BT={s.backtest}"
                 for s in buys
             )
             ai_skeptic = call_gemini(

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from orchestrator.models import ExecutionPlan, IntegratedSignal, VerificationReport
+from orchestrator.models import ExecutionPlan, IntegratedSignal, MacroSnapshot, VerificationReport
 
 
 def build_dashboard_html(
@@ -14,6 +14,7 @@ def build_dashboard_html(
     ledger: Optional[Dict[str, Any]],
     output_path: Path,
     active_days: int = 1,
+    macro: Optional[MacroSnapshot] = None,
 ) -> Path:
     payload = {
         "run_id": plan.run_id,
@@ -23,6 +24,7 @@ def build_dashboard_html(
         "active_days": active_days,
         "target_days": 15,
         "max_positions": 10,
+        "macro": macro.to_dict() if macro else None,
         "checks": [
             {"name": c.name, "passed": c.passed, "detail": c.detail}
             for c in verification.checks
@@ -167,6 +169,38 @@ def build_dashboard_html(
     margin-top: 6px; font-size: 11px; color: var(--amber); background: var(--amber-bg);
     padding: 2px 7px; border-radius: 6px; display: inline-block;
   }}
+  .theme-pill {{
+    display: inline-block; font-size: 10.5px; font-weight: 600;
+    padding: 2px 7px; border-radius: 6px; margin-top: 5px;
+    background: rgba(99,102,241,0.16); color: #a5b4fc; border: 1px solid rgba(99,102,241,0.32);
+  }}
+  .theme-pill.defensive {{
+    background: var(--green-bg); color: var(--green); border-color: rgba(34,197,94,0.35);
+  }}
+  .theme-pill.crowded {{
+    background: var(--amber-bg); color: var(--amber); border-color: rgba(245,158,11,0.35);
+  }}
+  .macro-radar {{
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 16px; margin-bottom: 16px;
+  }}
+  .macro-radar.ok {{ border-color: rgba(34,197,94,0.4); }}
+  .macro-radar.warn {{ border-color: rgba(245,158,11,0.65); background: rgba(245,158,11,0.06); }}
+  .macro-radar.danger {{ border-color: rgba(239,68,68,0.75); background: rgba(239,68,68,0.08); }}
+  .macro-head {{
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 8px; margin-bottom: 10px;
+  }}
+  .macro-head h2 {{ margin: 0; font-size: 14px; letter-spacing: 0.2px; }}
+  .macro-items {{
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px;
+  }}
+  .macro-item {{
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px;
+    padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }}
+  .macro-item .mk {{ font-size: 11.5px; color: var(--muted); }}
+  .macro-item .mv {{ font-size: 15px; font-weight: 700; margin-top: 2px; }}
   .bottom-grid {{ display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; }}
   @media (max-width: 900px) {{ .bottom-grid {{ grid-template-columns: 1fr; }} }}
   .panel {{
@@ -236,6 +270,8 @@ def build_dashboard_html(
     </div>
   </div>
 
+  <div class="macro-radar ok" id="macroRadar"></div>
+
   <div class="kpi-grid" id="kpiGrid"></div>
 
   <div class="detail-panel">
@@ -263,7 +299,7 @@ def build_dashboard_html(
 
   <div class="controls">
     <div class="tabs" id="filterTabs"></div>
-    <input type="text" class="search" id="searchInput" placeholder="銘柄コード・名前で検索 (例: AAPL, トヨタ)" />
+    <input type="text" class="search" id="searchInput" placeholder="銘柄コード・名前・テーマで検索 (例: AAPL, 電力, トヨタ)" />
   </div>
 
   <div class="cards" id="stockCards"></div>
@@ -274,7 +310,7 @@ def build_dashboard_html(
       <div id="portfolioTable"></div>
     </div>
     <div class="panel">
-      <h3>独立 Skeptic / Verifier 監査チェック（全8項目）</h3>
+      <h3 id="verifierTitle">独立 Skeptic / Verifier 監査チェック（全10項目）</h3>
       <ul class="list" id="verifierList"></ul>
     </div>
   </div>
@@ -326,6 +362,50 @@ let selectedSymbol = DATA.signals.length ? DATA.signals[0].symbol : null;
 const fmt = (n) => (n === null || n === undefined) ? "-" : Number(n).toLocaleString("en-US", {{ maximumFractionDigits: 2 }});
 const esc = (s) => String(s || "").replace(/[&<>"']/g, m => ({{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}})[m]);
 
+function renderMacroRadar() {{
+  const el = document.getElementById("macroRadar");
+  const m = DATA.macro;
+  if (!m) {{
+    el.style.display = "none";
+    return;
+  }}
+  el.className = "macro-radar " + (m.danger_active ? "danger" : (m.warning_active ? "warn" : "ok"));
+  const overallBadge = m.danger_active
+    ? `<span class="badge avoid">DANGER 危険警戒</span>`
+    : (m.warning_active ? `<span class="badge watch">WARN 警戒点灯</span>` : `<span class="badge ok">ALL CLEAR 正常圏</span>`);
+  const statusBadge = (st) => {{
+    if (st === "DANGER") return `<span class="badge avoid">危険</span>`;
+    if (st === "WARN") return `<span class="badge watch">警戒</span>`;
+    if (st === "N/A") return `<span class="badge" style="color:var(--muted);border:1px solid var(--border);">N/A</span>`;
+    return `<span class="badge ok">正常</span>`;
+  }};
+  const tnxVal = (m.us10y_yield !== null && m.us10y_yield !== undefined) ? `${{Number(m.us10y_yield).toFixed(2)}}%` : "N/A";
+  const wtiVal = (m.wti_oil !== null && m.wti_oil !== undefined) ? `$${{Number(m.wti_oil).toFixed(2)}}` : "N/A";
+  const capexList = m.capex_cut_symbols || [];
+  const capexVal = capexList.length ? `${{capexList.length}}件 (${{esc(capexList.join(", "))}})` : "0件";
+
+  el.innerHTML = `
+    <div class="macro-head">
+      <h2>2027 機関投資家マクロ警告レーダー（ウォール街14社・3大トリガー）</h2>
+      ${{overallBadge}}
+    </div>
+    <div class="macro-items">
+      <div class="macro-item">
+        <div><div class="mk">米10年債利回り (^TNX) / 警戒 4.85%</div><div class="mv">${{tnxVal}}</div></div>
+        ${{statusBadge(m.us10y_status)}}
+      </div>
+      <div class="macro-item">
+        <div><div class="mk">WTI原油先物 (CL=F) / 警戒 $105</div><div class="mv">${{wtiVal}}</div></div>
+        ${{statusBadge(m.wti_status)}}
+      </div>
+      <div class="macro-item">
+        <div><div class="mk">Big Tech CapEx削減警戒 (6社監視)</div><div class="mv">${{capexVal}}</div></div>
+        ${{statusBadge(m.capex_cut_status)}}
+      </div>
+    </div>
+  `;
+}}
+
 function renderHeader() {{
   document.getElementById("runMeta").textContent =
     `Run ID: ${{DATA.run_id}} | 更新 (UTC): ${{DATA.created_at.slice(0,19).replace("T"," ")}} | 監視銘柄: ${{DATA.signals.length}}`;
@@ -355,6 +435,7 @@ function renderTabs() {{
   const tabs = [
     ["ALL", `すべて (${{DATA.signals.length}})`],
     ["BUY", `BUY (${{DATA.signals.filter(s => s.action === "BUY").length}})`],
+    ["CORE_2027", `2027本命 (${{DATA.signals.filter(s => s.core_2027).length}})`],
     ["WATCH", `WATCH (${{DATA.signals.filter(s => s.action === "WATCH").length}})`],
     ["AVOID", `AVOID (${{DATA.signals.filter(s => s.action === "AVOID").length}})`],
     ["JP", `日本株 (${{DATA.signals.filter(s => s.market === "JP").length}})`],
@@ -390,15 +471,27 @@ function sparklineSvg(hist, action) {{
   </svg>`;
 }}
 
+function themePillHtml(s) {{
+  const label = s.theme_short_label || s.theme_label || s.theme || "";
+  if (!label) return "";
+  const extraCls = s.defensive ? "defensive" : (s.crowded_group === "BIG_TECH_AI" ? "crowded" : "");
+  return `<div class="theme-pill ${{extraCls}}">${{esc(label)}}</div>`;
+}}
+
 function renderCards() {{
   const q = searchQuery.trim().toLowerCase();
   const filtered = DATA.signals.filter(s => {{
     if (currentFilter === "BUY" || currentFilter === "WATCH" || currentFilter === "AVOID") {{
       if (s.action !== currentFilter) return false;
+    }} else if (currentFilter === "CORE_2027") {{
+      if (!s.core_2027) return false;
     }} else if (currentFilter === "JP" || currentFilter === "US") {{
       if (s.market !== currentFilter) return false;
     }}
-    if (q && !(s.symbol.toLowerCase().includes(q) || s.name.toLowerCase().includes(q))) return false;
+    if (q) {{
+      const hay = `${{s.symbol}} ${{s.name}} ${{s.theme_label || ""}} ${{s.theme_short_label || ""}}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }}
     return true;
   }});
 
@@ -417,6 +510,7 @@ function renderCards() {{
           </div>
           <span class="badge ${{cls}}">${{esc(s.action)}}</span>
         </div>
+        ${{themePillHtml(s)}}
         <div class="price-row">
           <div class="price">${{fmt(s.close)}} <span style="font-size:11px;color:var(--muted);">${{esc(s.currency)}}</span></div>
           <div class="chg ${{chgCls}}">${{s.change_1d_pct >= 0 ? "+" : ""}}${{s.change_1d_pct}}%</div>
@@ -444,8 +538,11 @@ function renderDetail() {{
   if (!s) return;
 
   const cls = s.action.toLowerCase();
+  const themeBadge = s.theme_label
+    ? `<span class="theme-pill ${{s.defensive ? "defensive" : (s.crowded_group === "BIG_TECH_AI" ? "crowded" : "")}}" style="margin-left:6px;">${{esc(s.theme_label)}}</span>`
+    : "";
   document.getElementById("detailTitle").innerHTML =
-    `${{esc(s.symbol)}} <span style="font-weight:400;color:var(--muted);font-size:15px;">${{esc(s.name)}}</span> <span class="badge ${{cls}}" style="margin-left:6px;">${{esc(s.action)}}</span>`;
+    `${{esc(s.symbol)}} <span style="font-weight:400;color:var(--muted);font-size:15px;">${{esc(s.name)}}</span> <span class="badge ${{cls}}" style="margin-left:6px;">${{esc(s.action)}}</span>${{themeBadge}}`;
   document.getElementById("detailSub").textContent =
     `終値: ${{fmt(s.close)}} ${{s.currency}} (${{s.change_1d_pct >= 0 ? "+" : ""}}${{s.change_1d_pct}}%) | トレンド: ${{s.trend}} | RSI14: ${{s.rsi14}} | ニュース: ${{s.news_sentiment}}`;
 
@@ -600,6 +697,8 @@ function renderBottom() {{
         `).join("")}}
       </table>`;
 
+  document.getElementById("verifierTitle").textContent =
+    `独立 Skeptic / Verifier 監査チェック（全${{DATA.checks.length}}項目）`;
   document.getElementById("verifierList").innerHTML = DATA.checks.map(c =>
     `<li><strong style="color:${{c.passed ? "var(--green)" : "var(--red)"}}">[${{c.passed ? "PASS" : "FAIL"}}]</strong> ${{esc(c.name)}}: <span style="color:var(--muted)">${{esc(c.detail)}}</span></li>`
   ).join("");
@@ -611,6 +710,7 @@ document.getElementById("searchInput").addEventListener("input", (e) => {{
 }});
 
 renderHeader();
+renderMacroRadar();
 renderTabs();
 renderCards();
 renderDetail();

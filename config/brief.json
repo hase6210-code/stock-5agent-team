@@ -11,7 +11,11 @@
     "avoid_overbought_rsi": 72.0,
     "min_avg_volume": 100000,
     "min_backtest_return_pct": 0.0,
-    "min_backtest_trades": 2
+    "min_backtest_trades": 2,
+    "max_crowded_tech_buys": 3,
+    "max_crowded_tech_positions": 4,
+    "macro_warn_min_equity_score": 75,
+    "macro_warn_max_equity_pos_pct": 15.0
   },
   "orchestration": {
     "max_iterations": 2,
@@ -26,7 +30,9 @@
     "各BUYシグナルに対して1年分のバックテスト検証結果が添付されていること",
     "BUYシグナル銘柄は1年バックテストがプラス収益かつ取引2回以上（負の証拠はSkepticが却下）であること",
     "市場ベンチマーク（SPY）が下降トレンド時は米国株BUYの基準を厳格化すること",
-    "ネガティブニュース（決算悪化・不祥事・急落警戒等）が検出された場合は警告が付与されること"
+    "ネガティブニュース（決算悪化・不祥事・急落警戒等）が検出された場合は警告が付与されること",
+    "2027年3大マクロ警告（米10年債利回り・WTI原油・Big Tech CapEx削減）点灯時は非防衛株BUYのサイズ抑制（最大15%）と高スコア基準（75以上）を満たすこと",
+    "メガテック・AI半導体（BIG_TECH_AI）の同時BUYは最大3銘柄・保有枠は最大4/10枠以内であること"
   ],
   "delivery": {
     "email_recipient": "",
