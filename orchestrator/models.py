@@ -10,6 +10,26 @@ class TickerInfo:
     name: str
     market: str
     currency: str
+    theme: str = "QUALITY_VALUE"
+
+
+@dataclass
+class MacroSnapshot:
+    us10y_yield: Optional[float] = None
+    us10y_date: str = "N/A"
+    us10y_status: str = "OK"  # "OK", "WARN", "DANGER", "N/A"
+    wti_oil: Optional[float] = None
+    wti_date: str = "N/A"
+    wti_status: str = "OK"  # "OK", "WARN", "DANGER", "N/A"
+    capex_cut_symbols: List[str] = field(default_factory=list)
+    capex_cut_status: str = "OK"  # "OK", "WARN"
+    warning_active: bool = False
+    danger_active: bool = False
+    alerts: List[str] = field(default_factory=list)
+    errors: List[str] = field(default_factory=list)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
 
 
 @dataclass
@@ -23,6 +43,7 @@ class ExecutionPlan:
     worker_assignments: Dict[str, Any]
     replan_notes: Optional[str] = None
     exclude_buy_symbols: List[str] = field(default_factory=list)
+    outlook_2027: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -116,6 +137,12 @@ class IntegratedSignal:
     rsi14: float = 50.0
     trend: str = "UNKNOWN"
     history: List[Dict[str, Any]] = field(default_factory=list)
+    theme: str = "QUALITY_VALUE"
+    theme_label: str = ""
+    theme_short_label: str = ""
+    defensive: bool = False
+    crowded_group: Optional[str] = None
+    core_2027: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

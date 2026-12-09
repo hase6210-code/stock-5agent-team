@@ -1,0 +1,112 @@
+{
+  "version": "2027-wallstreet-14firms-18outlooks",
+  "description": "2027年ウォール街14社・18アウトルック統合設定（3大マクロ警告トリガー・投資テーマ別スコア補正/枠管理）",
+  "macro_triggers": {
+    "us10y_yield": {
+      "symbol": "^TNX",
+      "name": "米10年債利回り",
+      "unit": "%",
+      "warn_level": 4.85,
+      "danger_level": 5.0,
+      "description": "4.85%超で警戒、5.0%超で危険（株式バリュエーション圧迫）"
+    },
+    "wti_oil": {
+      "symbol": "CL=F",
+      "name": "WTI原油先物",
+      "unit": "USD",
+      "warn_level": 105.0,
+      "danger_level": 120.0,
+      "description": "105ドル超で警戒、120ドル超で危険（インフレ再燃・スタグフレーション圧力）"
+    },
+    "big_tech_capex_cut": {
+      "symbols": ["MSFT", "AMZN", "GOOGL", "META", "NVDA", "AVGO"],
+      "risk_flag": "AI設備投資(CapEx)削減・減速警戒",
+      "min_count": 1,
+      "description": "主要メガテック・AI半導体6社でAI設備投資削減・減速警戒フラグが1件以上点灯"
+    }
+  },
+  "themes": {
+    "POWER_GRID": {
+      "label": "電力・送配電インフラ (10/14社推奨)",
+      "short_label": "電力インフラ",
+      "score_bonus": 4,
+      "pos_size_mult": 1.05,
+      "defensive": false,
+      "core_2027": true
+    },
+    "QUALITY_BOND": {
+      "label": "短中期・高品質債インカム (12/14社推奨)",
+      "short_label": "高品質債",
+      "score_bonus": 4,
+      "pos_size_mult": 1.0,
+      "defensive": true,
+      "core_2027": true
+    },
+    "GOLD_REAL_ASSET": {
+      "label": "金・実物資産ヘッジ (11/14社推奨)",
+      "short_label": "金・実物資産",
+      "score_bonus": 4,
+      "pos_size_mult": 1.0,
+      "defensive": true,
+      "core_2027": true
+    },
+    "AI_USER_SOFTWARE": {
+      "label": "AI活用・ソフト収益化 (7/14社推奨)",
+      "short_label": "AIソフト",
+      "score_bonus": 3,
+      "pos_size_mult": 1.0,
+      "defensive": false,
+      "core_2027": true
+    },
+    "JP_GOVERNANCE": {
+      "label": "日本株・株主還元改革 (非米分散)",
+      "short_label": "日本株改革",
+      "score_bonus": 2,
+      "pos_size_mult": 1.0,
+      "defensive": false,
+      "core_2027": true
+    },
+    "BROAD_DIVERSIFIER": {
+      "label": "集中回避・均等/新興国分散 (8/14社警告対応)",
+      "short_label": "均等/新興国分散",
+      "score_bonus": 2,
+      "pos_size_mult": 1.0,
+      "defensive": false,
+      "core_2027": true
+    },
+    "QUALITY_VALUE": {
+      "label": "財務健全・キャッシュ創出力 (クオリティ)",
+      "short_label": "クオリティ",
+      "score_bonus": 2,
+      "pos_size_mult": 1.0,
+      "defensive": false,
+      "core_2027": false
+    },
+    "MEGA_TECH_AI": {
+      "label": "メガテックAI (上位10社集中管理)",
+      "short_label": "メガテックAI",
+      "score_bonus": 0,
+      "pos_size_mult": 0.85,
+      "defensive": false,
+      "crowded_group": "BIG_TECH_AI",
+      "core_2027": false
+    },
+    "AI_CHIP": {
+      "label": "AI半導体 (一極集中・ボラ管理)",
+      "short_label": "AI半導体",
+      "score_bonus": -2,
+      "pos_size_mult": 0.80,
+      "defensive": false,
+      "crowded_group": "BIG_TECH_AI",
+      "core_2027": false
+    },
+    "BENCHMARK": {
+      "label": "市場ベンチマーク",
+      "short_label": "ベンチマーク",
+      "score_bonus": 0,
+      "pos_size_mult": 0.90,
+      "defensive": false,
+      "core_2027": false
+    }
+  }
+}

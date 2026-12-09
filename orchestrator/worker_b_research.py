@@ -1,5 +1,6 @@
 """Worker B (Research): Fetches stock headlines, scores sentiment, and flags risk events."""
 
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,7 +28,24 @@ RISK_FLAG_KEYWORDS = {
     "決算・業績下方修正警戒": ["guidance cut", "profit warning", "miss", "下方修正", "業績悪化"],
     "規制・訴訟・不祥事リスク": ["lawsuit", "probe", "sec", "antitrust", "recall", "不祥事", "リコール"],
     "アナリスト格下げ・急落警戒": ["downgrade", "plunge", "slump", "急落", "格下げ"],
+    "AI設備投資(CapEx)削減・減速警戒": [
+        "capex cut", "cut capex", "capex slowdown", "ai spending cut",
+        "reduce capex", "slash capex", "slowing ai spending", "data center delay",
+        "capex削減", "設備投資削減", "ai投資減速", "データセンター延期",
+    ],
+    "財務・高負債・信用悪化リスク": [
+        "debt downgrade", "credit downgrade", "junk status", "liquidity crunch",
+        "default risk", "bankruptcy", "insolvency", "credit crunch",
+        "債務不履行", "格付け引き下げ", "信用悪化", "資金繰り悪化", "財務悪化",
+    ],
 }
+
+
+def _keyword_matches(keyword: str, text_lower: str) -> bool:
+    """Match ASCII keywords on word boundaries to avoid false positives (e.g. 'sec' in 'Sector')."""
+    if keyword.isascii():
+        return re.search(rf"\b{re.escape(keyword)}\b", text_lower) is not None
+    return keyword in text_lower
 
 
 def _fetch_rss(url: str, timeout: int = 12) -> List[Dict[str, str]]:
@@ -76,8 +94,8 @@ class ResearchWorker:
 
             for raw in raw_items:
                 title_lower = raw["title"].lower()
-                pos = sum(1 for kw in POSITIVE_KEYWORDS if kw in title_lower)
-                neg = sum(1 for kw in NEGATIVE_KEYWORDS if kw in title_lower)
+                pos = sum(1 for kw in POSITIVE_KEYWORDS if _keyword_matches(kw, title_lower))
+                neg = sum(1 for kw in NEGATIVE_KEYWORDS if _keyword_matches(kw, title_lower))
 
                 if pos > neg:
                     sent = "POSITIVE"
@@ -89,7 +107,7 @@ class ResearchWorker:
                     sent = "NEUTRAL"
 
                 for flag_label, kws in RISK_FLAG_KEYWORDS.items():
-                    if any(kw in title_lower for kw in kws) and flag_label not in risk_flags:
+                    if any(_keyword_matches(kw, title_lower) for kw in kws) and flag_label not in risk_flags:
                         risk_flags.append(flag_label)
 
                 headlines.append(
