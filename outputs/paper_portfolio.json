@@ -1,19 +1,6 @@
 {
   "initial_capital_jpy": 1000000.0,
   "open_positions": {
-    "AAPL": {
-      "symbol": "AAPL",
-      "name": "Apple",
-      "market": "US",
-      "currency": "USD",
-      "entry_date": "2026-11-30",
-      "entry_price": 354.0,
-      "last_price": 338.65,
-      "stop_loss": 337.66,
-      "take_profit": 382.59,
-      "position_size_pct": 20.0,
-      "unrealized_pnl_pct": -4.34
-    },
     "7203.T": {
       "symbol": "7203.T",
       "name": "トヨタ自動車",
@@ -64,13 +51,23 @@
       "exit_price": 75270.0,
       "pnl_pct": -9.08,
       "reason": "STOP_LOSS"
+    },
+    {
+      "symbol": "AAPL",
+      "name": "Apple",
+      "entry_date": "2026-11-30",
+      "exit_date": "2026-12-15",
+      "entry_price": 354.0,
+      "exit_price": 329.91,
+      "pnl_pct": -6.81,
+      "reason": "STOP_LOSS"
     }
   ],
-  "updated_at": "2026-12-14T10:41:47.317497+00:00",
+  "updated_at": "2026-12-15T16:44:44.522561+00:00",
   "stats": {
-    "open_count": 4,
-    "closed_count": 1,
+    "open_count": 3,
+    "closed_count": 2,
     "win_rate_pct": 0.0,
-    "avg_closed_pnl_pct": -9.08
+    "avg_closed_pnl_pct": -7.95
   }
 }
