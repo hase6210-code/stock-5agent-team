@@ -8,37 +8,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-01",
       "entry_price": 3384.0,
-      "last_price": 3450.0,
+      "last_price": 3319.0,
       "stop_loss": 3210.6,
       "take_profit": 3687.44,
       "position_size_pct": 19.5,
-      "unrealized_pnl_pct": 1.95
-    },
-    "6758.T": {
-      "symbol": "6758.T",
-      "name": "ソニーグループ",
-      "market": "JP",
-      "currency": "JPY",
-      "entry_date": "2026-12-01",
-      "entry_price": 4319.0,
-      "last_price": 4178.0,
-      "stop_loss": 4054.14,
-      "take_profit": 4782.51,
-      "position_size_pct": 16.3,
-      "unrealized_pnl_pct": -3.26
-    },
-    "8058.T": {
-      "symbol": "8058.T",
-      "name": "三菱商事",
-      "market": "JP",
-      "currency": "JPY",
-      "entry_date": "2026-12-01",
-      "entry_price": 5286.0,
-      "last_price": 5146.0,
-      "stop_loss": 4968.73,
-      "take_profit": 5841.23,
-      "position_size_pct": 16.7,
-      "unrealized_pnl_pct": -2.65
+      "unrealized_pnl_pct": -1.92
     }
   },
   "closed_trades": [
@@ -61,13 +35,33 @@
       "exit_price": 329.91,
       "pnl_pct": -6.81,
       "reason": "STOP_LOSS"
+    },
+    {
+      "symbol": "6758.T",
+      "name": "ソニーグループ",
+      "entry_date": "2026-12-01",
+      "exit_date": "2026-12-16",
+      "entry_price": 4319.0,
+      "exit_price": 4020.0,
+      "pnl_pct": -6.92,
+      "reason": "STOP_LOSS"
+    },
+    {
+      "symbol": "8058.T",
+      "name": "三菱商事",
+      "entry_date": "2026-12-01",
+      "exit_date": "2026-12-16",
+      "entry_price": 5286.0,
+      "exit_price": 4946.0,
+      "pnl_pct": -6.43,
+      "reason": "STOP_LOSS"
     }
   ],
-  "updated_at": "2026-12-15T16:44:44.522561+00:00",
+  "updated_at": "2026-12-16T10:11:29.787681+00:00",
   "stats": {
-    "open_count": 3,
-    "closed_count": 2,
+    "open_count": 1,
+    "closed_count": 4,
     "win_rate_pct": 0.0,
-    "avg_closed_pnl_pct": -7.95
+    "avg_closed_pnl_pct": -7.31
   }
 }
