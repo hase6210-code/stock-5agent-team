@@ -8,11 +8,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-01",
       "entry_price": 3384.0,
-      "last_price": 3319.0,
+      "last_price": 3286.0,
       "stop_loss": 3210.6,
       "take_profit": 3687.44,
       "position_size_pct": 19.5,
-      "unrealized_pnl_pct": -1.92
+      "unrealized_pnl_pct": -2.9
     }
   },
   "closed_trades": [
@@ -57,7 +57,7 @@
       "reason": "STOP_LOSS"
     }
   ],
-  "updated_at": "2026-12-16T10:11:29.787681+00:00",
+  "updated_at": "2026-12-17T03:13:51.217664+00:00",
   "stats": {
     "open_count": 1,
     "closed_count": 4,
