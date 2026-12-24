@@ -8,11 +8,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-01",
       "entry_price": 3384.0,
-      "last_price": 3586.0,
+      "last_price": 3583.0,
       "stop_loss": 3210.6,
       "take_profit": 3687.44,
       "position_size_pct": 19.5,
-      "unrealized_pnl_pct": 5.97
+      "unrealized_pnl_pct": 5.88
     },
     "BRK-B": {
       "symbol": "BRK-B",
@@ -21,11 +21,11 @@
       "currency": "USD",
       "entry_date": "2026-12-18",
       "entry_price": 576.17,
-      "last_price": 577.74,
+      "last_price": 585.42,
       "stop_loss": 553.55,
       "take_profit": 625.93,
       "position_size_pct": 20.0,
-      "unrealized_pnl_pct": 0.27
+      "unrealized_pnl_pct": 1.61
     },
     "AVGO": {
       "symbol": "AVGO",
@@ -34,11 +34,11 @@
       "currency": "USD",
       "entry_date": "2026-12-21",
       "entry_price": 399.79,
-      "last_price": 399.79,
+      "last_price": 399.65,
       "stop_loss": 353.55,
       "take_profit": 501.52,
       "position_size_pct": 8.6,
-      "unrealized_pnl_pct": 0.0
+      "unrealized_pnl_pct": -0.04
     },
     "6758.T": {
       "symbol": "6758.T",
@@ -47,11 +47,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-23",
       "entry_price": 4229.0,
-      "last_price": 4229.0,
+      "last_price": 4278.0,
       "stop_loss": 3956.18,
       "take_profit": 4829.2,
       "position_size_pct": 15.5,
-      "unrealized_pnl_pct": 0.0
+      "unrealized_pnl_pct": 1.16
     }
   },
   "closed_trades": [
@@ -96,7 +96,7 @@
       "reason": "STOP_LOSS"
     }
   ],
-  "updated_at": "2026-12-23T03:17:51.069195+00:00",
+  "updated_at": "2026-12-24T03:13:26.402418+00:00",
   "stats": {
     "open_count": 4,
     "closed_count": 4,
