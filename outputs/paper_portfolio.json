@@ -8,11 +8,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-01",
       "entry_price": 3384.0,
-      "last_price": 3552.0,
+      "last_price": 3521.0,
       "stop_loss": 3210.6,
       "take_profit": 3687.44,
       "position_size_pct": 19.5,
-      "unrealized_pnl_pct": 4.96
+      "unrealized_pnl_pct": 4.05
     },
     "BRK-B": {
       "symbol": "BRK-B",
@@ -47,11 +47,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-23",
       "entry_price": 4229.0,
-      "last_price": 4288.0,
+      "last_price": 4223.0,
       "stop_loss": 3956.18,
       "take_profit": 4829.2,
       "position_size_pct": 15.5,
-      "unrealized_pnl_pct": 1.4
+      "unrealized_pnl_pct": -0.14
     },
     "6861.T": {
       "symbol": "6861.T",
@@ -60,11 +60,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-25",
       "entry_price": 15630.0,
-      "last_price": 15630.0,
+      "last_price": 15545.0,
       "stop_loss": 14487.39,
       "take_profit": 18143.74,
       "position_size_pct": 13.7,
-      "unrealized_pnl_pct": 0.0
+      "unrealized_pnl_pct": -0.54
     }
   },
   "closed_trades": [
@@ -109,7 +109,7 @@
       "reason": "STOP_LOSS"
     }
   ],
-  "updated_at": "2026-12-25T03:02:12.407650+00:00",
+  "updated_at": "2026-12-28T02:49:57.393700+00:00",
   "stats": {
     "open_count": 5,
     "closed_count": 4,
