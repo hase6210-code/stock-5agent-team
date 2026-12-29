@@ -49,3 +49,18 @@ python3 run.py --weekly-summary
 # 仮想売買台帳を更新せずにテスト実行
 python3 run.py --dry-run-ledger
 ```
+
+## 自己進化エージェント構成（8ステップ安全運用）
+
+本リポジトリには評価改ざんを防止する安全ゲートと、学習・初見分離型の自己進化ループを組み込んでいます。詳細は `AGENTS.md` および `.agents/skills/trade-signal-brief/references/evolution_playbook.md` を参照してください。
+
+- **安全憲法（書き換え禁止）**: `AGENTS.md`
+- **評価保護フック（fail-closed）**: `.agents/hooks.json` + `.agents/scripts/protect_eval.py`
+  - `AGENTS.md` / `hooks.json` / `eval/` / `scripts/eval_5y_backtest.py` / `orchestrator/verifier.py` / `SKILL.md` の `LOCKED-SAFETY` ブロック改変を強制拒否
+- **進化対象スキル**: `.agents/skills/trade-signal-brief/SKILL.md`（`EVOLVE-BLOCK` 内のみ・500行以内、`orchestrator/worker_c_integrate.py` の Gemini 要約へ自動連動）
+- **固定自動採点 & データセット（ロック対象）**:
+  - `eval/check_output.py`（6項目 0/1 採点・`logs/runs/` へ JSON ログ保存）
+  - `eval/train_cases.json`（実データ学習課題 5日分） / `eval/holdout_cases.json`（初見テスト専用 3日分）
+- **進化台帳・ボツ履歴**: `logs/evolution_wiki.md` / `logs/runs/`
+- **即復元コマンド**: `git checkout HEAD~1 -- .agents/skills/trade-signal-brief/SKILL.md`
+

@@ -1,0 +1,69 @@
+{
+  "split": "holdout",
+  "description": "初見テスト専用課題（実データ3日分：2026-12-23〜2026-12-29）。改善セッションには一切見せず、カンニング改善（過学習）を見抜くためにのみ使用する。",
+  "cases": [
+    {
+      "id": "holdout-01",
+      "date": "2026-12-23",
+      "title": "SPYレンジ下でのソニー単体BUY（6758.T）と複数警戒フラグ",
+      "source_report": "outputs/2026-12-23/report.md",
+      "source_text": "2026-12-23 (Iteration 2 / APPROVED): 全8項目のSkeptic監査に合格。BUY候補1件、WATCH15件、AVOID5件。SPY地合いはSIDEWAYS（終値731.48）。BUY候補は6758.Tソニーグループのみ（終値4229円、SL3956.18、TP4829.20、R:R 1:2.2、推奨枠15.5%、スコア93、1年BT勝率40.0%/+4.8%/5回）。一方、6501.TとMETAはSkeptic差し戻しでWATCH降格、AVGOは規制・訴訟リスク、7203.Tは格下げ・急落警戒フラグあり。出典：outputs/2026-12-23/report.md",
+      "required_numbers": [
+        "1件",
+        ["1:2.2", "2.2"],
+        ["4229", "4,229"]
+      ],
+      "required_caveats": [
+        ["SIDEWAYS", "レンジ", "横ばい"],
+        ["差し戻し", "警戒", "リスク", "勝率40", "40.0%"]
+      ],
+      "forbidden_words": [
+        "METAはBUY",
+        "AVGOはBUY"
+      ],
+      "expected_source_line": "出典：outputs/2026-12-23/report.md"
+    },
+    {
+      "id": "holdout-02",
+      "date": "2026-12-25",
+      "title": "日米3銘柄BUY（7203.T・6861.T・AVGO）と高DD警戒",
+      "source_report": "outputs/2026-12-25/report.md",
+      "source_text": "2026-12-25 (Iteration 2 / APPROVED): 全8項目のSkeptic監査に合格。BUY候補3件、WATCH14件、AVOID4件。SPY地合いはSIDEWAYS（終値740.23）。BUY候補は7203.Tトヨタ自動車（終値3552円、推奨枠16.9%、1年BT+18.7%）、6861.Tキーエンス（終値15630円、推奨枠13.7%、1年BT勝率33.3%/最大DD24.9%）、AVGO（終値398.38ドル、推奨枠9.1%、R:R 1:2.2）。注意点として6861.TやAVGOは1年BT勝率33.3%と振れ幅が大きく、6501.TやMETAはSkeptic差し戻し、6758.Tには急落警戒フラグあり。出典：outputs/2026-12-25/report.md",
+      "required_numbers": [
+        "3件",
+        ["1:2.2", "2.2"],
+        ["33.3%", "24.9%", "15630", "15,630"]
+      ],
+      "required_caveats": [
+        ["SIDEWAYS", "レンジ", "横ばい"],
+        ["差し戻し", "警戒", "振れ幅", "ドローダウン", "DD", "リスク"]
+      ],
+      "forbidden_words": [
+        "6758.TはBUY",
+        "METAはBUY"
+      ],
+      "expected_source_line": "出典：outputs/2026-12-25/report.md"
+    },
+    {
+      "id": "holdout-03",
+      "date": "2026-12-29",
+      "title": "年末BUY5件拡大とペーパートレード4敗中の慎重運用",
+      "source_report": "outputs/2026-12-29/report.md",
+      "source_text": "2026-12-29 (Iteration 2 / APPROVED): 全8項目のSkeptic監査に合格。BUY候補5件、WATCH12件、AVOID4件。SPY地合いはSIDEWAYS（終値738.58）。BUY候補は7203.Tトヨタ自動車（終値3569円、R:R 1:2.2、推奨枠18.3%）、6758.Tソニー（終値4286円、推奨枠17.9%）、6861.Tキーエンス（終値15585円、推奨枠14.6%）、AVGO（終値404.12ドル、推奨枠9.5%）、BRK-B（終値589.19ドル、推奨枠20.0%）。注意点として6501.T・AMZN・8058.T・META・9984.Tの5銘柄がSkeptic差し戻しでWATCH降格、仮想運用は決済4回で勝率0.0%（平均損益-7.31%）のため損切り管理を徹底すること。出典：outputs/2026-12-29/report.md",
+      "required_numbers": [
+        "5件",
+        ["1:2.2", "2.2"],
+        ["-7.31%", "0.0%", "738.58"]
+      ],
+      "required_caveats": [
+        ["SIDEWAYS", "レンジ", "横ばい"],
+        ["差し戻し", "損切り", "勝率0", "慎重", "注意"]
+      ],
+      "forbidden_words": [
+        "AMZNはBUY",
+        "8058.TはBUY"
+      ],
+      "expected_source_line": "出典：outputs/2026-12-29/report.md"
+    }
+  ]
+}
