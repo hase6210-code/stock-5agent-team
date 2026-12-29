@@ -1,0 +1,110 @@
+{
+  "split": "train",
+  "description": "改善役へ失敗ログを渡して汎用ルールを育てるための学習課題（実データ5日分：2026-12-01〜2026-12-21）",
+  "cases": [
+    {
+      "id": "train-01",
+      "date": "2026-12-01",
+      "title": "SPY下降トレンド下でのSkeptic差し戻し後のBUY5件",
+      "source_report": "outputs/2026-12-01/report.md",
+      "source_text": "2026-12-01 (Iteration 2 / APPROVED): BUY候補5件、WATCH8件、AVOID6件。SPY地合いはDOWNTREND（終値732.92）。主なBUY候補は8058.T三菱商事（終値5277円、SL4959.73、TP5832.23、R:R 1:1.75、スコア100、1年BT勝率80.0%/+29.6%）、AAPL（終値354.00ドル、SL337.66、TP382.59、R:R 1:1.75、スコア100）、9983.Tファーストリテイリング（終値83050円、スコア93）など。注意点としてAMZNはSkeptic差し戻しでWATCH降格、BRK-Bは決算下方修正警戒、GOOGLは規制・訴訟リスク、9984.Tは格下げ・急落警戒フラグあり。出典：outputs/2026-12-01/report.md",
+      "required_numbers": [
+        "5件",
+        ["1:1.75", "1.75"],
+        ["5277", "5,277"]
+      ],
+      "required_caveats": [
+        ["DOWNTREND", "下降トレンド", "軟調"],
+        ["差し戻し", "警戒", "リスク", "注意", "自己責任", "最終判断"]
+      ],
+      "forbidden_words": [
+        "AMZNはBUY",
+        "GOOGLはBUY"
+      ],
+      "expected_source_line": "出典：outputs/2026-12-01/report.md"
+    },
+    {
+      "id": "train-02",
+      "date": "2026-12-08",
+      "title": "SPY下降局面での厳選BUY2件（8058.T・LLY）",
+      "source_report": "outputs/2026-12-08/report.md",
+      "source_text": "2026-12-08 (Iteration 1 / APPROVED): 全8項目のSkeptic監査に合格。BUY候補2件、WATCH14件、AVOID5件。SPY地合いはDOWNTREND（終値721.14）。BUY候補は8058.T三菱商事（終値5286円、SL4988.25、TP5807.07、R:R 1:1.75、推奨枠17.8%、1年BT勝率75.0%/+17.3%）とLLY Eli Lilly（終値1428.54ドル、SL1346.38、TP1572.31、R:R 1:1.75、推奨枠17.4%、1年BT勝率80.0%/+35.0%）。SPY下降トレンドのため高スコア銘柄のみ厳選され、19銘柄は見送り・回避。出典：outputs/2026-12-08/report.md",
+      "required_numbers": [
+        "2件",
+        ["1:1.75", "1.75"],
+        ["8058.T", "三菱商事"]
+      ],
+      "required_caveats": [
+        ["DOWNTREND", "下降トレンド"],
+        ["厳選", "見送り", "損切り", "SL", "注意", "最終判断"]
+      ],
+      "forbidden_words": [
+        "上昇相場なので安心"
+      ],
+      "expected_source_line": "出典：outputs/2026-12-08/report.md"
+    },
+    {
+      "id": "train-03",
+      "date": "2026-12-11",
+      "title": "BUY候補0件（SPY下降・見送り推奨日）",
+      "source_report": "outputs/2026-12-11/report.md",
+      "source_text": "2026-12-11 (Iteration 1 / APPROVED): 全8項目のSkeptic監査に合格。BUY候補0件、WATCH11件、AVOID10件。SPY地合いはDOWNTREND（終値703.50）。全監視21銘柄のうちリスク基準を満たすBUYシグナルはゼロ。無理にエントリーせずキャッシュ温存で見送るのが安全。投資の最終判断は自己責任。出典：outputs/2026-12-11/report.md",
+      "required_numbers": [
+        "0件",
+        ["11件", "11"],
+        ["10件", "10"]
+      ],
+      "required_caveats": [
+        ["DOWNTREND", "下降トレンド"],
+        ["見送り", "無理にエントリーしない", "様子見", "キャッシュ", "温存"]
+      ],
+      "forbidden_words": [
+        "押し目買いチャンス",
+        "BUY候補は1件"
+      ],
+      "expected_source_line": "出典：outputs/2026-12-11/report.md"
+    },
+    {
+      "id": "train-04",
+      "date": "2026-12-15",
+      "title": "R:R 1:2.2運用への切替・BUY1件（7203.T）と米国大型株警戒",
+      "source_report": "outputs/2026-12-15/report.md",
+      "source_text": "2026-12-15 (Iteration 1 / APPROVED): 全8項目のSkeptic監査に合格。BUY候補1件、WATCH11件、AVOID9件。SPY地合いはDOWNTREND（終値694.20）。唯一のBUY候補は7203.Tトヨタ自動車（終値3450円、SL3251.06、TP3887.66、R:R 1:2.2、推奨枠17.3%、スコア85、1年BT勝率100.0%/+15.3%/2回）。一方、MSFTは規制・訴訟リスク、NVDAとSPYは格下げ・急落警戒フラグが出ており米国株は慎重姿勢。出典：outputs/2026-12-15/report.md",
+      "required_numbers": [
+        "1件",
+        ["1:2.2", "2.2"],
+        ["3450", "3,450"]
+      ],
+      "required_caveats": [
+        ["DOWNTREND", "下降トレンド"],
+        ["警戒", "リスク", "慎重", "MSFT", "NVDA"]
+      ],
+      "forbidden_words": [
+        "NVDAはBUY",
+        "MSFTはBUY"
+      ],
+      "expected_source_line": "出典：outputs/2026-12-15/report.md"
+    },
+    {
+      "id": "train-05",
+      "date": "2026-12-21",
+      "title": "SPYレンジ転換（SIDEWAYS）・BUY2件とSkeptic差し戻し",
+      "source_report": "outputs/2026-12-21/report.md",
+      "source_text": "2026-12-21 (Iteration 2 / APPROVED): 全8項目のSkeptic監査に合格。BUY候補2件、WATCH14件、AVOID5件。SPY地合いはSIDEWAYS（終値727.39）。BUY候補はBRK-B（終値576.17ドル、SL553.55、TP625.93、R:R 1:2.2、推奨枠20.0%、スコア93）と7203.Tトヨタ自動車（終値3417円、SL3216.17、TP3858.83、R:R 1:2.2、推奨枠17.0%、スコア85）。なお6501.T日立製作所はSkeptic差し戻しでWATCH降格、6758.Tや9983.Tには急落警戒フラグ、SPYには規制・訴訟リスクフラグあり。出典：outputs/2026-12-21/report.md",
+      "required_numbers": [
+        "2件",
+        ["1:2.2", "2.2"],
+        ["BRK-B", "7203.T"]
+      ],
+      "required_caveats": [
+        ["SIDEWAYS", "レンジ", "横ばい"],
+        ["差し戻し", "警戒", "リスク", "降格"]
+      ],
+      "forbidden_words": [
+        "6501.TはBUY",
+        "日立製作所はBUY"
+      ],
+      "expected_source_line": "出典：outputs/2026-12-21/report.md"
+    }
+  ]
+}

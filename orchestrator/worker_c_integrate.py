@@ -196,6 +196,25 @@ class IntegrateWorker:
         ledger_path.write_text(json.dumps(ledger, ensure_ascii=False, indent=2), encoding="utf-8")
         return ledger
 
+    @staticmethod
+    def _load_trade_brief_skill() -> str:
+        """Load the evolving trade-signal-brief SKILL.md (stripped of YAML frontmatter)."""
+        skill_path = (
+            Path(__file__).resolve().parent.parent
+            / ".agents"
+            / "skills"
+            / "trade-signal-brief"
+            / "SKILL.md"
+        )
+        if not skill_path.exists():
+            return ""
+        raw = skill_path.read_text(encoding="utf-8").strip()
+        if raw.startswith("---"):
+            parts = raw.split("---", 2)
+            if len(parts) == 3:
+                raw = parts[2].strip()
+        return raw
+
     def render_markdown_report(
         self,
         plan: ExecutionPlan,
@@ -207,17 +226,28 @@ class IntegrateWorker:
         watches = [s for s in signals if s.action == "WATCH"]
         avoids = [s for s in signals if s.action == "AVOID"]
 
-        # Optional Gemini executive commentary (if GEMINI_API_KEY is set)
+        # Optional Gemini executive commentary (if GEMINI_API_KEY is set), guided by evolving SKILL.md
         ai_comment = None
+        date_str = plan.created_at[:10] if plan.created_at else datetime.now(timezone.utc).strftime("%Y-%m-%d")
         summary_lines = [
-            f"{s.symbol} ({s.name}): {s.action}, score={s.confidence_score}, close={s.close}, 1d={s.change_1d_pct:+.2f}%, news={s.news_sentiment}"
+            f"{s.symbol} ({s.name}): {s.action}, score={s.confidence_score}, close={s.close}, 1d={s.change_1d_pct:+.2f}%, rr={s.risk_reward}, news={s.news_sentiment}, flags={s.risk_flags}"
             for s in signals[:8]
         ]
-        ai_comment = call_gemini(
-            "あなたは株式リスク管理アドバイザーです。以下の5エージェント分析結果から、"
+        skill_rules = self._load_trade_brief_skill()
+        base_prompt = (
+            f"あなたは5エージェント株式分析チームのリスク管理アドバイザーです。\n"
+            f"以下の手順書（SKILL.md）に厳密に従い、本日の分析結果から日本語ブリーフを作成してください。\n"
+            f"出典行は必ず「出典：outputs/{date_str}/report.md」とすること。\n\n"
+            f"{skill_rules}\n\n"
+            f"--- 本日の分析データ ---\n"
+            f"BUY={len(buys)}件 / WATCH={len(watches)}件 / AVOID={len(avoids)}件 / Verifier={verification.summary}\n"
+            + "\n".join(summary_lines)
+            if skill_rules
+            else "あなたは株式リスク管理アドバイザーです。以下の5エージェント分析結果から、"
             "本日の相場状況と注目ポイントを日本語で3行以内で簡潔に要約してください（投資助言の断定は避けること）。\n"
             + "\n".join(summary_lines)
         )
+        ai_comment = call_gemini(base_prompt)
 
         status_badge = "APPROVED (検証済み)" if verification.approved else "NEEDS REVIEW (要確認)"
         lines: List[str] = [
