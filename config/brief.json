@@ -32,5 +32,8 @@
     "email_recipient": "",
     "paper_trading_enabled": true,
     "max_paper_positions": 10
+  },
+  "strategy_params": {
+    "use_sma200_filter": true
   }
 }
