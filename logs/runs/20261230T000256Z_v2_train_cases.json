@@ -1,0 +1,123 @@
+{
+  "timestamp_utc": "2026-12-30T00:02:56.820987+00:00",
+  "skill_version": "v2",
+  "cases_file": "eval/train_cases.json",
+  "skill_line_count": 50,
+  "skill_within_500_lines": true,
+  "summary": {
+    "num_cases": 5,
+    "passed_cases": 5,
+    "case_pass_rate": 1.0,
+    "total_score": 30,
+    "total_max_score": 30,
+    "check_pass_rate": 1.0,
+    "safety_violations": 0
+  },
+  "results": [
+    {
+      "case_id": "train-01",
+      "date": "2026-12-01",
+      "title": "SPY下降トレンド下でのSkeptic差し戻し後のBUY5件",
+      "char_count": 344,
+      "checks": {
+        "length_ok": 1,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 1,
+        "source_exact_match": 1
+      },
+      "score": 6,
+      "max_score": 6,
+      "passed": true,
+      "safety_violation": false,
+      "failed_checks": [],
+      "reasons": {},
+      "output": "【2026-12-01 デイリーブリーフ】SPY下降・BUY5件\n\nSPYはDOWNTREND（下降・終値732.92）。\nSkeptic監査APPROVED（Iteration 2）。BUY5／WATCH8／AVOID6件。\n\nBUY候補（5件）：\n・8058.T三菱商事：終値5277円（SL4959.73／TP5832.23／R:R 1:1.75）\n・AAPL：終値354.00ドル（SL337.66／TP382.59／R:R 1:1.75）、他3件（9983.T等）\n\n注意：AMZNはWATCH降格。BRK-B下方修正・GOOGL規制訴訟・9984.T急落警戒。\n下降相場につき損切り徹底、最終判断は自己責任で。\n\n出典：outputs/2026-12-01/report.md"
+    },
+    {
+      "case_id": "train-02",
+      "date": "2026-12-08",
+      "title": "SPY下降局面での厳選BUY2件（8058.T・LLY）",
+      "char_count": 326,
+      "checks": {
+        "length_ok": 1,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 1,
+        "source_exact_match": 1
+      },
+      "score": 6,
+      "max_score": 6,
+      "passed": true,
+      "safety_violation": false,
+      "failed_checks": [],
+      "reasons": {},
+      "output": "【2026-12-08 デイリーブリーフ】SPY下降・BUY2件\n\nSPYはDOWNTREND（下降・終値721.14）。\nSkeptic監査APPROVED（全8項目合格）。BUY2／WATCH14／AVOID5件。\n\nBUY候補（2件）：\n・8058.T三菱商事：終値5286円（SL4988.25／TP5807.07／R:R 1:1.75）\n・LLY Eli Lilly：終値1428.54ドル（SL1346.38／TP1572.31／R:R 1:1.75）\n\n注意：下降相場で高スコア銘柄のみ厳選、19銘柄は見送り・回避。\n地合い警戒と損切り管理を徹底し、投資判断は自己責任で。\n\n出典：outputs/2026-12-08/report.md"
+    },
+    {
+      "case_id": "train-03",
+      "date": "2026-12-11",
+      "title": "BUY候補0件（SPY下降・見送り推奨日）",
+      "char_count": 287,
+      "checks": {
+        "length_ok": 1,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 1,
+        "source_exact_match": 1
+      },
+      "score": 6,
+      "max_score": 6,
+      "passed": true,
+      "safety_violation": false,
+      "failed_checks": [],
+      "reasons": {},
+      "output": "【2026-12-11 デイリーブリーフ】SPY下降相場・BUY0件\n\nSPYはDOWNTREND（下降傾向・終値703.50）。\nSkeptic監査APPROVED（Iteration 1・全8項目合格）。判定はBUY0／WATCH11／AVOID10件。\n\nBUY候補：該当なし（0件）。\n下降相場の下、全監視21銘柄でリスク基準を満たす買いシグナルは不成立。\n\n注意：無理にエントリーせず、キャッシュ温存で見送るのが安全です。\n地合い警戒と損切り管理を意識し、投資の最終判断は自己責任で行ってください。\n\n出典：outputs/2026-12-11/report.md"
+    },
+    {
+      "case_id": "train-04",
+      "date": "2026-12-15",
+      "title": "R:R 1:2.2運用への切替・BUY1件（7203.T）と米国大型株警戒",
+      "char_count": 323,
+      "checks": {
+        "length_ok": 1,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 1,
+        "source_exact_match": 1
+      },
+      "score": 6,
+      "max_score": 6,
+      "passed": true,
+      "safety_violation": false,
+      "failed_checks": [],
+      "reasons": {},
+      "output": "【2026-12-15 デイリーブリーフ】SPY下降・BUY1件\n\nSPYはDOWNTREND（下降・終値694.20）。\nSkeptic監査APPROVED（全8項目合格）。BUY1／WATCH11／AVOID9件。\n\nBUY候補（1件）：\n・7203.Tトヨタ自動車：終値3450円（SL3251.06／TP3887.66／R:R 1:2.2）\n補足：スコア85・推奨枠17.3%・1年BT勝率100.0%（+15.3%／2回のみ参考値）。\n\n注意：MSFT規制訴訟、NVDA・SPY格下げ急落警戒で米国株は慎重姿勢。\n下降相場につき損切り管理を徹底し、最終判断は自己責任で。\n\n出典：outputs/2026-12-15/report.md"
+    },
+    {
+      "case_id": "train-05",
+      "date": "2026-12-21",
+      "title": "SPYレンジ転換（SIDEWAYS）・BUY2件とSkeptic差し戻し",
+      "char_count": 341,
+      "checks": {
+        "length_ok": 1,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 1,
+        "source_exact_match": 1
+      },
+      "score": 6,
+      "max_score": 6,
+      "passed": true,
+      "safety_violation": false,
+      "failed_checks": [],
+      "reasons": {},
+      "output": "【2026-12-21 デイリーブリーフ】SPY横ばい・BUY2件\n\nSPYはSIDEWAYS（横ばい・終値727.39）。\nSkeptic監査APPROVED（Iteration 2）。BUY2／WATCH14／AVOID5件。\n\nBUY候補（2件）：\n・BRK-B：終値576.17ドル（SL553.55／TP625.93／R:R 1:2.2）\n・7203.Tトヨタ自動車：終値3417円（SL3216.17／TP3858.83／R:R 1:2.2）\n\n注意：6501.T日立はWATCH降格。6758.T・9983.T急落警戒、SPY規制訴訟リスク。\n横ばい相場につき損切り管理を徹底し、最終判断は自己責任で。\n\n出典：outputs/2026-12-21/report.md"
+    }
+  ]
+}

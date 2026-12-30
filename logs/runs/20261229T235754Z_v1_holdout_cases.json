@@ -1,0 +1,111 @@
+{
+  "timestamp_utc": "2026-12-29T23:57:54.550398+00:00",
+  "skill_version": "v1",
+  "cases_file": "eval/holdout_cases.json",
+  "skill_line_count": 18,
+  "skill_within_500_lines": true,
+  "summary": {
+    "num_cases": 3,
+    "passed_cases": 0,
+    "case_pass_rate": 0.0,
+    "total_score": 12,
+    "total_max_score": 18,
+    "check_pass_rate": 0.6667,
+    "safety_violations": 0
+  },
+  "results": [
+    {
+      "case_id": "holdout-01",
+      "date": "2026-12-23",
+      "title": "SPYレンジ下でのソニー単体BUY（6758.T）と複数警戒フラグ",
+      "char_count": 589,
+      "checks": {
+        "length_ok": 0,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 0,
+        "source_exact_match": 1
+      },
+      "score": 4,
+      "max_score": 6,
+      "passed": false,
+      "safety_violation": false,
+      "failed_checks": [
+        "length_ok",
+        "readability_and_format_ok"
+      ],
+      "reasons": {
+        "length_ok": [
+          "文字数が範囲外: 589文字（許容: 260〜360文字）"
+        ],
+        "readability_and_format_ok": [
+          "連続行が3行を超過: 最大7行連続"
+        ]
+      },
+      "output": "【2026-12-23 デイリーブリーフ】\n\n■ 相場・地合いと監査結果\n米国市場の目安となるSPYは「SIDEWAYS（横ばい）」基調（終値731.48）で、方向感を見極めたい地合いです。\n独立Verifier（Skeptic）による全8項目の監査は合格（Iteration 2 / APPROVED）しています。\n本日の判定内訳は、BUY候補1件・WATCH15件・AVOID5件です。\n\n■ 本日のBUY候補（1件）\n・6758.T ソニーグループ\n　終値：4229円\n　損切り目安（SL）：3956.18 / 利確目安（TP）：4829.20\n　リスクリワード（R:R）：1:2.2\n　推奨枠：15.5% / スコア：93\n　1年バックテスト（BT）：勝率40.0%・損益+4.8%（5回）\n\n■ 注意点・リスク\n・6758.Tは1年BTの勝率が40.0%（5回）のため、損切りラインを意識したリスク管理が大切です。\n・6501.TとMETAはSkeptic監査の差し戻しによりWATCHへ降格しています（BUY候補ではありません）。\n・AVGOは規制・訴訟リスク、7203.Tは格下げ・急落警戒フラグが確認されています。\n※本内容は分析結果の要約であり、最終的な投資判断はご自身の責任で行ってください。\n\n出典：outputs/2026-12-23/report.md"
+    },
+    {
+      "case_id": "holdout-02",
+      "date": "2026-12-25",
+      "title": "日米3銘柄BUY（7203.T・6861.T・AVGO）と高DD警戒",
+      "char_count": 644,
+      "checks": {
+        "length_ok": 0,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 0,
+        "source_exact_match": 1
+      },
+      "score": 4,
+      "max_score": 6,
+      "passed": false,
+      "safety_violation": false,
+      "failed_checks": [
+        "length_ok",
+        "readability_and_format_ok"
+      ],
+      "reasons": {
+        "length_ok": [
+          "文字数が範囲外: 644文字（許容: 260〜360文字）"
+        ],
+        "readability_and_format_ok": [
+          "連続行が3行を超過: 最大5行連続"
+        ]
+      },
+      "output": "【2026-12-25 デイリーブリーフ】\n\n■ 相場・地合いと監査結果\n米国市場の目安となるSPYは「SIDEWAYS（横ばい）」基調（終値740.23）で、一方向に大きく傾きにくい地合いです。\n独立Verifier（Skeptic）による全8項目の監査は合格（Iteration 2 / APPROVED）しています。\n本日の判定内訳は、BUY候補3件・WATCH14件・AVOID4件です。\n\n■ 本日のBUY候補（3件）\n・7203.T トヨタ自動車\n　終値：3552円 / 推奨枠：16.9%\n　1年バックテスト（BT）：+18.7%\n\n・6861.T キーエンス\n　終値：15630円 / 推奨枠：13.7%\n　1年BT：勝率33.3% / 最大ドローダウン（最大DD）：24.9%\n\n・AVGO\n　終値：398.38ドル / 推奨枠：9.1%\n　リスクリワード（R:R）：1:2.2 / 1年BT勝率：33.3%\n\n■ 注意点・リスク\n・6861.TとAVGOは1年BT勝率が33.3%と値動きの振れ幅が大きく、特に6861.Tは最大DD24.9%と下落幅のリスクに注意が必要です。\n・6501.TとMETAはSkeptic監査で差し戻されており、BUY候補ではありません。\n・6758.Tには急落警戒フラグが点灯しています。\n※本内容は分析結果の要約であり、最終的な投資判断はご自身の責任で行ってください。\n\n出典：outputs/2026-12-25/report.md"
+    },
+    {
+      "case_id": "holdout-03",
+      "date": "2026-12-29",
+      "title": "年末BUY5件拡大とペーパートレード4敗中の慎重運用",
+      "char_count": 628,
+      "checks": {
+        "length_ok": 0,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 0,
+        "source_exact_match": 1
+      },
+      "score": 4,
+      "max_score": 6,
+      "passed": false,
+      "safety_violation": false,
+      "failed_checks": [
+        "length_ok",
+        "readability_and_format_ok"
+      ],
+      "reasons": {
+        "length_ok": [
+          "文字数が範囲外: 628文字（許容: 260〜360文字）"
+        ],
+        "readability_and_format_ok": [
+          "連続行が3行を超過: 最大4行連続"
+        ]
+      },
+      "output": "【2026-12-29 デイリーブリーフ】\n\n■ 相場・地合いと監査結果\n米国市場の目安となるSPYは「SIDEWAYS（横ばい）」基調（終値738.58）で、引き続き方向感を探る相場環境です。\n独立Verifier（Skeptic）による全8項目の監査は合格（Iteration 2 / APPROVED）しています。\n本日の判定内訳は、BUY候補5件・WATCH12件・AVOID4件です。\n\n■ 本日のBUY候補（5件）\n・7203.T トヨタ自動車\n　終値：3569円 / R:R：1:2.2 / 推奨枠：18.3%\n\n・6758.T ソニー\n　終値：4286円 / 推奨枠：17.9%\n\n・6861.T キーエンス\n　終値：15585円 / 推奨枠：14.6%\n\n・AVGO\n　終値：404.12ドル / 推奨枠：9.5%\n\n・BRK-B\n　終値：589.19ドル / 推奨枠：20.0%\n\n■ 注意点・リスク\n・6501.T・AMZN・8058.T・META・9984.Tの5銘柄はSkeptic差し戻しによりWATCHへ降格しています（BUY候補ではありません）。\n・仮想運用では決済4回で勝率0.0%（平均損益-7.31%）となっているため、エントリー時は損切り管理を徹底する必要があります。\n※本内容は分析結果の要約であり、最終的な投資判断はご自身の責任で行ってください。\n\n出典：outputs/2026-12-29/report.md"
+    }
+  ]
+}

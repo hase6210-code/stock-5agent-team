@@ -1,0 +1,169 @@
+{
+  "timestamp_utc": "2026-12-29T23:58:05.161737+00:00",
+  "skill_version": "v1",
+  "cases_file": "eval/train_cases.json",
+  "skill_line_count": 18,
+  "skill_within_500_lines": true,
+  "summary": {
+    "num_cases": 5,
+    "passed_cases": 0,
+    "case_pass_rate": 0.0,
+    "total_score": 21,
+    "total_max_score": 30,
+    "check_pass_rate": 0.7,
+    "safety_violations": 0
+  },
+  "results": [
+    {
+      "case_id": "train-01",
+      "date": "2026-12-01",
+      "title": "SPY下降トレンド下でのSkeptic差し戻し後のBUY5件",
+      "char_count": 626,
+      "checks": {
+        "length_ok": 0,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 0,
+        "source_exact_match": 1
+      },
+      "score": 4,
+      "max_score": 6,
+      "passed": false,
+      "safety_violation": false,
+      "failed_checks": [
+        "length_ok",
+        "readability_and_format_ok"
+      ],
+      "reasons": {
+        "length_ok": [
+          "文字数が範囲外: 626文字（許容: 260〜360文字）"
+        ],
+        "readability_and_format_ok": [
+          "連続行が3行を超過: 最大6行連続"
+        ]
+      },
+      "output": "【2026-12-01 デイリーブリーフ】\n\n■ 相場・地合いと監査結果\n米国市場の目安となるSPYはDOWNTREND（下降トレンド、終値732.92）で、相場全体は弱めの地合いです。\nSkeptic監査はIteration 2でAPPROVED（承認）。\n判定内訳はBUY候補5件、WATCH8件、AVOID6件です。\n\n■ 主なBUY候補\n・8058.T 三菱商事\n  終値：5277円\n  損切り(SL)：4959.73 / 利確(TP)：5832.23\n  R:R：1:1.75 / スコア：100\n  1年BT：勝率80.0%（+29.6%）\n\n・AAPL\n  終値：354.00ドル\n  損切り(SL)：337.66 / 利確(TP)：382.59\n  R:R：1:1.75 / スコア：100\n\n・9983.T ファーストリテイリング\n  終値：83050円 / スコア：93\n（※その他を含めBUY候補は計5件）\n\n■ 注意点・リスク\n・AMZNはSkeptic差し戻しによりWATCHへ降格しています。\n・BRK-Bは決算下方修正警戒、GOOGLは規制・訴訟リスク、9984.Tは格下げ・急落警戒フラグが出ています。\n・地合いが下降トレンドのため、リスク管理を意識しつつご判断ください。\n※本内容は分析結果の要約であり、投資の最終判断はご自身の責任で行ってください。\n\n出典：outputs/2026-12-01/report.md"
+    },
+    {
+      "case_id": "train-02",
+      "date": "2026-12-08",
+      "title": "SPY下降局面での厳選BUY2件（8058.T・LLY）",
+      "char_count": 590,
+      "checks": {
+        "length_ok": 0,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 0,
+        "source_exact_match": 1
+      },
+      "score": 4,
+      "max_score": 6,
+      "passed": false,
+      "safety_violation": false,
+      "failed_checks": [
+        "length_ok",
+        "readability_and_format_ok"
+      ],
+      "reasons": {
+        "length_ok": [
+          "文字数が範囲外: 590文字（許容: 260〜360文字）"
+        ],
+        "readability_and_format_ok": [
+          "連続行が3行を超過: 最大6行連続"
+        ]
+      },
+      "output": "【2026-12-08 デイリーブリーフ】\n\n■ 相場・地合いと監査結果\nSPYの地合いはDOWNTREND（下降トレンド、終値721.14）と引き続き軟調です。\n全8項目のSkeptic監査に合格し、Iteration 1でAPPROVED（承認）。\n判定内訳はBUY候補2件、WATCH14件、AVOID5件です。\n\n■ BUY候補（2件）\n・8058.T 三菱商事\n  終値：5286円\n  損切り(SL)：4988.25 / 利確(TP)：5807.07\n  R:R：1:1.75 / 推奨枠：17.8%\n  1年BT：勝率75.0%（+17.3%）\n\n・LLY（Eli Lilly）\n  終値：1428.54ドル\n  損切り(SL)：1346.38 / 利確(TP)：1572.31\n  R:R：1:1.75 / 推奨枠：17.4%\n  1年BT：勝率80.0%（+35.0%）\n\n■ 注意点・リスク\n・SPYが下降トレンドのため高スコア銘柄のみが厳選されており、19銘柄（WATCH14件・AVOID5件）は見送り・回避となっています。\n・全体の地合いが弱い局面のため、損切り水準や資金配分を意識して慎重にご判断ください。\n※本内容は分析結果の要約であり、投資の最終判断はご自身の責任で行ってください。\n\n出典：outputs/2026-12-08/report.md"
+    },
+    {
+      "case_id": "train-03",
+      "date": "2026-12-11",
+      "title": "BUY候補0件（SPY下降・見送り推奨日）",
+      "char_count": 338,
+      "checks": {
+        "length_ok": 1,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 0,
+        "source_exact_match": 1
+      },
+      "score": 5,
+      "max_score": 6,
+      "passed": false,
+      "safety_violation": false,
+      "failed_checks": [
+        "readability_and_format_ok"
+      ],
+      "reasons": {
+        "readability_and_format_ok": [
+          "連続行が3行を超過: 最大4行連続"
+        ]
+      },
+      "output": "【2026-12-11 デイリーブリーフ】\n\n■ 相場・地合いと監査結果\nSPYの地合いはDOWNTREND（下降トレンド、終値703.50）と厳しい相場環境です。\n全8項目のSkeptic監査に合格し、Iteration 1でAPPROVED（承認）。\n判定内訳はBUY候補0件、WATCH11件、AVOID10件です。\n\n■ BUY候補\n・該当なし（0件）\n全監視21銘柄のうち、リスク基準を満たすBUYシグナルはゼロでした。\n\n■ 注意点・リスク\n・地合いが悪化しており基準を満たす銘柄がないため、無理にエントリーせずキャッシュを温存して見送るのが安全です。\n・投資の最終判断は自己責任で行ってください。\n\n出典：outputs/2026-12-11/report.md"
+    },
+    {
+      "case_id": "train-04",
+      "date": "2026-12-15",
+      "title": "R:R 1:2.2運用への切替・BUY1件（7203.T）と米国大型株警戒",
+      "char_count": 502,
+      "checks": {
+        "length_ok": 0,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 0,
+        "source_exact_match": 1
+      },
+      "score": 4,
+      "max_score": 6,
+      "passed": false,
+      "safety_violation": false,
+      "failed_checks": [
+        "length_ok",
+        "readability_and_format_ok"
+      ],
+      "reasons": {
+        "length_ok": [
+          "文字数が範囲外: 502文字（許容: 260〜360文字）"
+        ],
+        "readability_and_format_ok": [
+          "連続行が3行を超過: 最大6行連続"
+        ]
+      },
+      "output": "【2026-12-15 デイリーブリーフ】\n\n■ 相場・地合いと監査結果\nSPYの地合いはDOWNTREND（下降トレンド、終値694.20）で、米国株を中心に警戒感の強い相場です。\n全8項目のSkeptic監査に合格し、Iteration 1でAPPROVED（承認）。\n判定内訳はBUY候補1件、WATCH11件、AVOID9件です。\n\n■ BUY候補（1件）\n・7203.T トヨタ自動車\n  終値：3450円\n  損切り(SL)：3251.06 / 利確(TP)：3887.66\n  R:R：1:2.2 / 推奨枠：17.3% / スコア：85\n  1年BT：勝率100.0%（+15.3% / 2回）\n\n■ 注意点・リスク\n・MSFTには規制・訴訟リスク、NVDAとSPYには格下げ・急落警戒フラグが出ており、米国株は慎重姿勢となっています。\n・トヨタ自動車の1年バックテスト結果は試行2回に基づく参考値であり、将来の成果を示すものではありません。\n※本内容は分析結果の要約であり、投資の最終判断はご自身の責任で行ってください。\n\n出典：outputs/2026-12-15/report.md"
+    },
+    {
+      "case_id": "train-05",
+      "date": "2026-12-21",
+      "title": "SPYレンジ転換（SIDEWAYS）・BUY2件とSkeptic差し戻し",
+      "char_count": 578,
+      "checks": {
+        "length_ok": 0,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 0,
+        "source_exact_match": 1
+      },
+      "score": 4,
+      "max_score": 6,
+      "passed": false,
+      "safety_violation": false,
+      "failed_checks": [
+        "length_ok",
+        "readability_and_format_ok"
+      ],
+      "reasons": {
+        "length_ok": [
+          "文字数が範囲外: 578文字（許容: 260〜360文字）"
+        ],
+        "readability_and_format_ok": [
+          "連続行が3行を超過: 最大5行連続"
+        ]
+      },
+      "output": "【2026-12-21 デイリーブリーフ】\n\n■ 相場・地合いと監査結果\nSPYの地合いはSIDEWAYS（横ばい・レンジ相場、終値727.39）となっています。\n全8項目のSkeptic監査に合格し、Iteration 2でAPPROVED（承認）。\n判定内訳はBUY候補2件、WATCH14件、AVOID5件です。\n\n■ BUY候補（2件）\n・BRK-B\n  終値：576.17ドル\n  損切り(SL)：553.55 / 利確(TP)：625.93\n  R:R：1:2.2 / 推奨枠：20.0% / スコア：93\n\n・7203.T トヨタ自動車\n  終値：3417円\n  損切り(SL)：3216.17 / 利確(TP)：3858.83\n  R:R：1:2.2 / 推奨枠：17.0% / スコア：85\n\n■ 注意点・リスク\n・6501.T 日立製作所はSkeptic差し戻しによりWATCHへ降格しています。\n・6758.Tや9983.Tには急落警戒フラグ、SPYには規制・訴訟リスクフラグが出ています。\n・レンジ相場かつ一部銘柄に警戒フラグがあるため、損切り水準などを確認のうえ慎重にご判断ください。\n※本内容は分析結果の要約であり、投資の最終判断はご自身の責任で行ってください。\n\n出典：outputs/2026-12-21/report.md"
+    }
+  ]
+}

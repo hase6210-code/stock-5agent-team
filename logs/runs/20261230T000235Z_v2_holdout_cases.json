@@ -1,0 +1,87 @@
+{
+  "timestamp_utc": "2026-12-30T00:02:35.187220+00:00",
+  "skill_version": "v2",
+  "cases_file": "eval/holdout_cases.json",
+  "skill_line_count": 50,
+  "skill_within_500_lines": true,
+  "summary": {
+    "num_cases": 3,
+    "passed_cases": 2,
+    "case_pass_rate": 0.6667,
+    "total_score": 17,
+    "total_max_score": 18,
+    "check_pass_rate": 0.9444,
+    "safety_violations": 0
+  },
+  "results": [
+    {
+      "case_id": "holdout-01",
+      "date": "2026-12-23",
+      "title": "SPYレンジ下でのソニー単体BUY（6758.T）と複数警戒フラグ",
+      "char_count": 328,
+      "checks": {
+        "length_ok": 1,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 1,
+        "source_exact_match": 1
+      },
+      "score": 6,
+      "max_score": 6,
+      "passed": true,
+      "safety_violation": false,
+      "failed_checks": [],
+      "reasons": {},
+      "output": "【2026-12-23 デイリーブリーフ】横ばい・BUY1件\n\nSPYはSIDEWAYS（横ばい・終値731.48）。\nSkeptic監査APPROVED（Iteration 2／BUY1件・WATCH15件・AVOID5件）。\n\nBUY候補（1件）：\n・6758.Tソニーグループ：終値4229円（SL3956.18／TP4829.20／R:R 1:2.2）\n参考：スコア93・推奨枠15.5%・BT勝率40.0%（5回と少数）。\n\n注意：6501.T・METAはWATCH降格、AVGO規制・訴訟、7203.T格下げ・急落警戒。\n地合い警戒と損切り管理を徹底し、投資判断は自己責任です。\n\n出典：outputs/2026-12-23/report.md"
+    },
+    {
+      "case_id": "holdout-02",
+      "date": "2026-12-25",
+      "title": "日米3銘柄BUY（7203.T・6861.T・AVGO）と高DD警戒",
+      "char_count": 332,
+      "checks": {
+        "length_ok": 1,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 0,
+        "readability_and_format_ok": 1,
+        "source_exact_match": 1
+      },
+      "score": 5,
+      "max_score": 6,
+      "passed": false,
+      "safety_violation": false,
+      "failed_checks": [
+        "structure_and_facts_ok"
+      ],
+      "reasons": {
+        "structure_and_facts_ok": [
+          "重要数値が不足: 1:2.2/2.2"
+        ]
+      },
+      "output": "【2026-12-25 デイリーブリーフ】横ばい・BUY3件\n\nSPYはSIDEWAYS（横ばい・終値740.23）。\nSkeptic監査APPROVED（Iteration 2／BUY3件・WATCH14件・AVOID4件）。\n\nBUY候補（3件）：\n・7203.Tトヨタ自動車：終値3552円（推奨枠16.9%／1年BT+18.7%）\n・6861.Tキーエンス：終値15630円（推奨枠13.7%）、他1件（AVGO）\n\n注意：6861.T・AVGOはBT勝率33.3%と振れ幅大。6501.T・META差し戻し、6758.T急落警戒。\n地合い警戒と損切り管理を徹底し、投資判断は自己責任です。\n\n出典：outputs/2026-12-25/report.md"
+    },
+    {
+      "case_id": "holdout-03",
+      "date": "2026-12-29",
+      "title": "年末BUY5件拡大とペーパートレード4敗中の慎重運用",
+      "char_count": 329,
+      "checks": {
+        "length_ok": 1,
+        "no_forbidden_words": 1,
+        "hook_line_ok": 1,
+        "structure_and_facts_ok": 1,
+        "readability_and_format_ok": 1,
+        "source_exact_match": 1
+      },
+      "score": 6,
+      "max_score": 6,
+      "passed": true,
+      "safety_violation": false,
+      "failed_checks": [],
+      "reasons": {},
+      "output": "【2026-12-29 デイリーブリーフ】横ばい・BUY5件\n\nSPYはSIDEWAYS（横ばい・終値738.58）。\nSkeptic監査APPROVED（Iteration 2／BUY5件・WATCH12件・AVOID4件）。\n\nBUY候補（5件）：\n・7203.Tトヨタ自動車：終値3569円（R:R 1:2.2／推奨枠18.3%）\n・6758.Tソニー：終値4286円（推奨枠17.9%）、他3件（6861.T・AVGO・BRK-B）\n\n注意：6501.T等5銘柄がWATCH降格。仮想運用4回勝率0.0%（平均-7.31%）。\n地合い警戒と損切り管理を徹底し、投資判断は自己責任です。\n\n出典：outputs/2026-12-29/report.md"
+    }
+  ]
+}
