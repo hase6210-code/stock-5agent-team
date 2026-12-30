@@ -102,12 +102,31 @@ class IntegrateWorker:
         signals.sort(key=lambda s: (order.get(s.action, 9), -s.confidence_score))
         return signals
 
+    @staticmethod
+    def _weekdays_between(start_date_str: str, end_date_str: str) -> int:
+        try:
+            d0 = datetime.strptime(start_date_str[:10], "%Y-%m-%d").date()
+            d1 = datetime.strptime(end_date_str[:10], "%Y-%m-%d").date()
+            if d1 <= d0:
+                return 0
+            total_days = (d1 - d0).days
+            full_weeks, rem = divmod(total_days, 7)
+            weekdays = full_weeks * 5
+            start_wd = d0.weekday()
+            for offset in range(1, rem + 1):
+                if (start_wd + offset) % 7 < 5:
+                    weekdays += 1
+            return weekdays
+        except Exception:  # noqa: BLE001
+            return 0
+
     def update_paper_portfolio(
         self,
         ledger_path: Path,
         signals: List[IntegratedSignal],
         initial_capital_jpy: float = 1000000.0,
         max_positions: int = 10,
+        max_hold_days: int = 0,
     ) -> Dict[str, Any]:
         """Updates virtual paper-trading ledger (zero real money risk)."""
         if ledger_path.exists():
@@ -123,7 +142,7 @@ class IntegrateWorker:
         signal_map = {s.symbol: s for s in signals}
         now_iso = datetime.now(timezone.utc).isoformat()
 
-        # 1. Check existing open positions for stop-loss / take-profit hits
+        # 1. Check existing open positions for stop-loss / take-profit / time-stop hits
         to_close: List[str] = []
         for sym, pos in ledger["open_positions"].items():
             sig = signal_map.get(sym)
@@ -138,6 +157,11 @@ class IntegrateWorker:
                 exit_reason = "STOP_LOSS"
             elif sig.close >= pos["take_profit"]:
                 exit_reason = "TAKE_PROFIT"
+            elif (
+                max_hold_days > 0
+                and self._weekdays_between(pos.get("entry_date", ""), sig.as_of) >= max_hold_days
+            ):
+                exit_reason = "TIME_STOP"
 
             if exit_reason:
                 ledger["closed_trades"].append(
