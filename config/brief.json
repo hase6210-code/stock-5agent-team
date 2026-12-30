@@ -7,8 +7,8 @@
     "max_position_pct": 20.0,
     "min_risk_reward_ratio": 1.5,
     "stop_loss_atr_multiplier": 2.5,
-    "take_profit_atr_multiplier": 5.5,
-    "avoid_overbought_rsi": 72.0,
+    "take_profit_atr_multiplier": 7.0,
+    "avoid_overbought_rsi": 70.0,
     "min_avg_volume": 100000,
     "min_backtest_return_pct": 0.0,
     "min_backtest_trades": 2
@@ -22,7 +22,7 @@
     "全対象銘柄のうち70%以上で最新の市場データが取得できていること",
     "BUYシグナル銘柄はすべて Entry > StopLoss かつ TakeProfit > Entry であること",
     "BUYシグナル銘柄はすべて リスクリワード比 >= 1.5 を満たすこと",
-    "BUYシグナル銘柄はRSIが買われすぎ水準(72以上)でないこと",
+    "BUYシグナル銘柄はRSIが買われすぎ水準(70以上)でないこと",
     "各BUYシグナルに対して1年分のバックテスト検証結果が添付されていること",
     "BUYシグナル銘柄は1年バックテストがプラス収益かつ取引2回以上（負の証拠はSkepticが却下）であること",
     "市場ベンチマーク（SPY）が下降トレンド時は米国株BUYの基準を厳格化すること",
@@ -32,5 +32,9 @@
     "email_recipient": "",
     "paper_trading_enabled": true,
     "max_paper_positions": 10
+  },
+  "strategy_params": {
+    "use_sma200_filter": true,
+    "max_hold_days": 75
   }
 }

@@ -14,11 +14,11 @@ from orchestrator.models import BacktestSummary, TechnicalResult, TickerInfo
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
 
 
-def _fetch_yahoo_daily(symbol: str, timeout: int = 15) -> List[Dict[str, Any]]:
+def _fetch_yahoo_daily(symbol: str, timeout: int = 15, range_str: str = "1y") -> List[Dict[str, Any]]:
     encoded = urllib.parse.quote(symbol, safe="")
     url = (
         f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}"
-        "?range=1y&interval=1d&includePrePost=false"
+        f"?range={range_str}&interval=1d&includePrePost=false"
     )
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -127,9 +127,12 @@ def _run_swing_backtest(
     stop_mult: float,
     tp_mult: float,
     max_rsi: float,
+    use_sma200_filter: bool = False,
+    max_hold_days: int = 0,
 ) -> BacktestSummary:
-    """Walk-forward daily swing backtest over the fetched 1Y history."""
-    if len(bars) < 60:
+    """Walk-forward daily swing backtest over the last ~1Y trading window (with SMA200 warmup)."""
+    min_req = 200 if use_sma200_filter else 60
+    if len(bars) < min_req:
         return BacktestSummary(trades=0, win_rate_pct=0.0, total_return_pct=0.0, max_drawdown_pct=0.0)
 
     equity = 1.0
@@ -142,16 +145,21 @@ def _run_swing_backtest(
     entry = 0.0
     stop = 0.0
     target = 0.0
+    hold_days = 0
 
     closes = [b["close"] for b in bars]
-    for i in range(50, len(bars)):
+    start_bar = max(200 if use_sma200_filter else 50, len(bars) - 252)
+    for i in range(start_bar, len(bars)):
         bar = bars[i]
         if in_pos:
+            hold_days += 1
             exit_price = None
             if bar["low"] <= stop:
                 exit_price = stop
             elif bar["high"] >= target:
                 exit_price = target
+            elif max_hold_days > 0 and hold_days >= max_hold_days:
+                exit_price = bar["close"]
             elif i == len(bars) - 1:
                 exit_price = bar["close"]
 
@@ -174,9 +182,15 @@ def _run_swing_backtest(
         atr14 = _atr(bars[max(0, i - 25) : i + 1], 14)
         c = bar["close"]
 
+        if use_sma200_filter:
+            sma200_w = sum(window_closes[-200:]) / 200.0
+            if c <= sma200_w:
+                continue
+
         if c > sma20 and sma20 > sma50 and 45.0 <= rsi14 < max_rsi and atr14 > 0:
             in_pos = True
             entry = c
+            hold_days = 0
             stop = c - stop_mult * atr14
             target = c + tp_mult * atr14
 
@@ -198,7 +212,13 @@ class QuantWorker:
         timeout: int = 15,
     ) -> TechnicalResult:
         try:
-            bars = _fetch_yahoo_daily(ticker.symbol, timeout=timeout)
+            use_sma200_filter = bool(risk_constraints.get("use_sma200_filter", False))
+            max_hold_days = int(risk_constraints.get("max_hold_days", 0))
+            bars = _fetch_yahoo_daily(
+                ticker.symbol,
+                timeout=timeout,
+                range_str="2y" if use_sma200_filter else "1y",
+            )
             if len(bars) < 55:
                 raise ValueError(f"Insufficient history ({len(bars)} bars)")
 
@@ -276,7 +296,14 @@ class QuantWorker:
             if stop_loss is not None and take_profit is not None and entry > stop_loss:
                 rr = round((take_profit - entry) / (entry - stop_loss), 2)
 
-            backtest = _run_swing_backtest(bars, stop_mult, tp_mult, max_rsi)
+            backtest = _run_swing_backtest(
+                bars,
+                stop_mult,
+                tp_mult,
+                max_rsi,
+                use_sma200_filter=use_sma200_filter,
+                max_hold_days=max_hold_days,
+            )
 
             # Build last 120 trading days history with rolling SMA20 / SMA50 for charting
             history: List[Dict[str, Any]] = []
@@ -293,9 +320,14 @@ class QuantWorker:
                     }
                 )
 
+            sma200_ok = (not use_sma200_filter) or (sma200 is not None and close > sma200)
+            if not sma200_ok:
+                reasons.append("長期線（SMA200）以下のためBUY見送り")
+
             if (
                 score >= 70
                 and trend == "UPTREND"
+                and sma200_ok
                 and rsi14 < max_rsi
                 and avg_vol_20d >= min_vol
                 and rr is not None

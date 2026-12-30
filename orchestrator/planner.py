@@ -33,6 +33,8 @@ class PlannerAgent:
                 )
 
         risk_constraints = dict(brief.get("risk_constraints", {}))
+        for k, v in brief.get("strategy_params", {}).items():
+            risk_constraints.setdefault(k, v)
         replan_notes = None
         exclude_buy = list(dict.fromkeys(rejected_symbols or []))
 

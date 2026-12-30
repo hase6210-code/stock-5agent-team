@@ -112,6 +112,7 @@ def run_5agent_pipeline(
                 brief.get("risk_constraints", {}).get("initial_capital_jpy", 1000000)
             ),
             max_positions=int(brief.get("delivery", {}).get("max_paper_positions", 10)),
+            max_hold_days=int(plan.risk_constraints.get("max_hold_days", 0)),
         )
 
     # 6. Write Verified Deliverables (L4 Outputs)
