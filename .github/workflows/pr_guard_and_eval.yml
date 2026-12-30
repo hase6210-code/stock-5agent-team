@@ -58,8 +58,13 @@ jobs:
           | **Composite (`0.4*IS + 0.6*OOS`)** | **`{ev['composite_score']}`** | — | — | — | — | 対象 `{ev['tickers']}` 銘柄 |
 
           #### QuantStats 独立検証用 CSV（CI Artifact に添付済み）
-          - `daily_returns.csv`: `{qs['trading_days']}` 取引日（`date,return` 小数形式）
+          - `daily_returns.csv`: `{qs['trading_days']}` 取引日（`date,return` 小数形式・全銘柄等ウェイト5年通し）
           - `trades.csv`: `{qs['total_trades']}` トレード（勝率 `{qs['win_rate_decimal']:.4f}` / FX `USDJPY={qs['fx_rate_usdjpy']}` as of `{qs['fx_date']}`）
+
+          > **注記（検算時の定義差）**:
+          > - 上表の `Calmar` は `eval_5y_backtest.py` 定義（銘柄別累積リターン%平均 ÷ 銘柄別最大DD%平均）であり、QuantStats のポートフォリオ `CAGR ÷ 最大DD` とは定義が異なります。
+          > - `eval_5y_backtest.py` は IS/OOS 境界で一旦クローズ＆リセットするため、5年通しで出力する `trades.csv` とは境界跨ぎ分だけ取引件数・勝率がわずかに異なります。
+          > - 米国株の `pnl_jpy` は出力時点の為替レート（`USDJPY`）による概算です。
           """
           print("\n".join(line.lstrip() for line in md.splitlines()))
           PY
