@@ -12,6 +12,12 @@ from typing import Any, Dict, List, Optional
 
 from orchestrator.dashboard import build_dashboard_html
 from orchestrator.mailer import send_email_smtp
+from orchestrator.notifier import (
+    build_email_subject,
+    build_line_message,
+    compute_trade_actions,
+    send_line_push,
+)
 from orchestrator.planner import PlannerAgent
 from orchestrator.verifier import VerifierAgent
 from orchestrator.weekly_summary import build_weekly_summary
@@ -26,6 +32,7 @@ def run_5agent_pipeline(
     markets: Optional[List[str]] = None,
     dry_run_ledger: bool = False,
     send_email: bool = False,
+    send_line: bool = False,
 ) -> Dict[str, Any]:
     t0 = time.monotonic()
     run_id = f"run-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
@@ -100,6 +107,15 @@ def run_5agent_pipeline(
     # 5. Update Paper Trading Ledger (only when approved and enabled)
     ledger = None
     ledger_path = PROJECT_ROOT / "outputs" / "paper_portfolio.json"
+    prev_ledger = (
+        json.loads(ledger_path.read_text(encoding="utf-8"))
+        if ledger_path.exists()
+        else None
+    )
+    initial_capital_jpy = float(
+        brief.get("risk_constraints", {}).get("initial_capital_jpy", 1000000)
+    )
+    max_hold_days = int(plan.risk_constraints.get("max_hold_days", 0))
     if (
         verification.approved
         and brief.get("delivery", {}).get("paper_trading_enabled", True)
@@ -108,25 +124,42 @@ def run_5agent_pipeline(
         ledger = worker_c.update_paper_portfolio(
             ledger_path=ledger_path,
             signals=signals,
-            initial_capital_jpy=float(
-                brief.get("risk_constraints", {}).get("initial_capital_jpy", 1000000)
-            ),
+            initial_capital_jpy=initial_capital_jpy,
             max_positions=int(brief.get("delivery", {}).get("max_paper_positions", 10)),
-            max_hold_days=int(plan.risk_constraints.get("max_hold_days", 0)),
+            max_hold_days=max_hold_days,
         )
+
+    trade_actions = compute_trade_actions(
+        prev_ledger=prev_ledger,
+        new_ledger=ledger,
+        signals=signals,
+        approved=verification.approved,
+        initial_capital_jpy=initial_capital_jpy,
+        max_hold_days=max_hold_days,
+    )
 
     # 6. Write Verified Deliverables (L4 Outputs)
     date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     out_dir = PROJECT_ROOT / "outputs" / date_str
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    report_md = worker_c.render_markdown_report(plan, signals, verification, ledger)
+    report_md = worker_c.render_markdown_report(
+        plan, signals, verification, ledger, trade_actions=trade_actions
+    )
     report_path = out_dir / "report.md"
     report_path.write_text(report_md, encoding="utf-8")
 
-    report_html = worker_c.render_html_report(plan, signals, verification, ledger)
+    report_html = worker_c.render_html_report(
+        plan, signals, verification, ledger, trade_actions=trade_actions
+    )
     report_html_path = out_dir / "report.html"
     report_html_path.write_text(report_html, encoding="utf-8")
+
+    actions_path = out_dir / "actions.json"
+    actions_path.write_text(
+        json.dumps(trade_actions, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
 
     # Count unique active trading days from runs.jsonl for Phase 1 1-month progress
     log_file = PROJECT_ROOT / "logs" / "runs.jsonl"
@@ -170,22 +203,32 @@ def run_5agent_pipeline(
         encoding="utf-8",
     )
 
-    # 7. Optional SMTP Email Delivery (for GitHub Actions / unattended runs)
+    # 7. Optional SMTP Email & LINE Messaging API Delivery
     email_sent = False
     recipient = (
         os.environ.get("EMAIL_RECIPIENT", "").strip()
         or brief.get("delivery", {}).get("email_recipient", "").strip()
     )
     if send_email and recipient:
-        buy_count = sum(1 for s in signals if s.action == "BUY")
-        status_tag = "検証済み" if verification.approved else "要確認"
-        subject = f"[5-Agent 株式レポート] {date_str} BUY候補{buy_count}件（{status_tag}）"
+        subject = build_email_subject(date_str, trade_actions, verification.approved)
         email_sent = send_email_smtp(
             recipient=recipient,
             subject=subject,
             html_body=report_html,
             text_body=report_md,
         )
+
+    line_sent = False
+    if send_line:
+        dashboard_url = os.environ.get("DASHBOARD_URL", "").strip()
+        line_text = build_line_message(
+            date_str=date_str,
+            actions=trade_actions,
+            verification=verification,
+            signals=signals,
+            dashboard_url=dashboard_url,
+        )
+        line_sent = send_line_push(line_text)
 
     # 8. Observability & Audit Log (JSONL — mirrors GCP Cloud Logging / BigQuery schema)
     total_sec = round(time.monotonic() - t0, 2)
@@ -198,9 +241,13 @@ def run_5agent_pipeline(
         "buy_count": sum(1 for s in signals if s.action == "BUY"),
         "watch_count": sum(1 for s in signals if s.action == "WATCH"),
         "avoid_count": sum(1 for s in signals if s.action == "AVOID"),
+        "has_trade_action": trade_actions["has_action"],
+        "new_buy_count": len(trade_actions["new_buys"]),
+        "exit_count": len(trade_actions["exits"]),
         "total_latency_sec": total_sec,
         "timings": timings,
         "email_sent": email_sent,
+        "line_sent": line_sent,
         "report_path": str(report_path.relative_to(PROJECT_ROOT)),
         "report_html_path": str(report_html_path.relative_to(PROJECT_ROOT)),
         "dashboard_path": str(dashboard_path.relative_to(PROJECT_ROOT)),
@@ -232,6 +279,11 @@ def main() -> None:
         help="Send the report via SMTP (requires SMTP_USER and SMTP_PASS env vars)",
     )
     parser.add_argument(
+        "--send-line",
+        action="store_true",
+        help="Send actionable push notification via LINE Messaging API (requires LINE_CHANNEL_ACCESS_TOKEN and LINE_USER_ID)",
+    )
+    parser.add_argument(
         "--weekly-summary",
         action="store_true",
         help="Generate weekly performance summary instead of daily scan",
@@ -259,6 +311,7 @@ def main() -> None:
         markets=args.markets,
         dry_run_ledger=args.dry_run_ledger,
         send_email=args.send_email,
+        send_line=args.send_line,
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 

@@ -14,6 +14,7 @@ from orchestrator.models import (
     TechnicalResult,
     VerificationReport,
 )
+from orchestrator.notifier import build_action_banner_html, build_action_banner_md
 
 
 class IntegrateWorker:
@@ -245,6 +246,7 @@ class IntegrateWorker:
         signals: List[IntegratedSignal],
         verification: VerificationReport,
         ledger: Optional[Dict[str, Any]] = None,
+        trade_actions: Optional[Dict[str, Any]] = None,
     ) -> str:
         buys = [s for s in signals if s.action == "BUY"]
         watches = [s for s in signals if s.action == "WATCH"]
@@ -283,6 +285,9 @@ class IntegrateWorker:
             f"- **サマリー**: BUY候補 `{len(buys)}`件 / WATCH `{len(watches)}`件 / AVOID `{len(avoids)}`件",
             "",
         ]
+
+        if trade_actions is not None:
+            lines.extend(build_action_banner_md(trade_actions))
 
         if ai_comment:
             lines.extend(["## Gemini エグゼクティブ要約", "", ai_comment, ""])
@@ -352,6 +357,7 @@ class IntegrateWorker:
         signals: List[IntegratedSignal],
         verification: VerificationReport,
         ledger: Optional[Dict[str, Any]] = None,
+        trade_actions: Optional[Dict[str, Any]] = None,
     ) -> str:
         """Renders an email-ready HTML report with inline CSS for crisp table rendering."""
         import html as _html
@@ -384,6 +390,7 @@ class IntegrateWorker:
                 if dashboard_url
                 else ""
             ),
+            build_action_banner_html(trade_actions) if trade_actions is not None else "",
             f"<p style='margin:0 0 16px 0;font-size:13px;color:#57606a;'>"
             f"Run ID: <code>{_html.escape(plan.run_id)}</code> (Iteration {verification.iteration}) | "
             f"Verifier: <strong style='color:{badge_color};'>{status_text}</strong> | "
