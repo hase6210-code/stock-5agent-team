@@ -35,6 +35,6 @@
   },
   "strategy_params": {
     "use_sma200_filter": true,
-    "max_hold_days": 90
+    "max_hold_days": 75
   }
 }
