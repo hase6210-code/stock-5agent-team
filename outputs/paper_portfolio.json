@@ -8,11 +8,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-01",
       "entry_price": 3384.0,
-      "last_price": 3569.0,
+      "last_price": 3625.0,
       "stop_loss": 3210.6,
       "take_profit": 3687.44,
       "position_size_pct": 19.5,
-      "unrealized_pnl_pct": 5.47
+      "unrealized_pnl_pct": 7.12
     },
     "BRK-B": {
       "symbol": "BRK-B",
@@ -21,11 +21,11 @@
       "currency": "USD",
       "entry_date": "2026-12-18",
       "entry_price": 576.17,
-      "last_price": 589.19,
+      "last_price": 590.88,
       "stop_loss": 553.55,
       "take_profit": 625.93,
       "position_size_pct": 20.0,
-      "unrealized_pnl_pct": 2.26
+      "unrealized_pnl_pct": 2.55
     },
     "AVGO": {
       "symbol": "AVGO",
@@ -34,11 +34,11 @@
       "currency": "USD",
       "entry_date": "2026-12-21",
       "entry_price": 399.79,
-      "last_price": 404.12,
+      "last_price": 397.98,
       "stop_loss": 353.55,
       "take_profit": 501.52,
       "position_size_pct": 8.6,
-      "unrealized_pnl_pct": 1.08
+      "unrealized_pnl_pct": -0.45
     },
     "6758.T": {
       "symbol": "6758.T",
@@ -47,11 +47,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-23",
       "entry_price": 4229.0,
-      "last_price": 4286.0,
+      "last_price": 4335.0,
       "stop_loss": 3956.18,
       "take_profit": 4829.2,
       "position_size_pct": 15.5,
-      "unrealized_pnl_pct": 1.35
+      "unrealized_pnl_pct": 2.51
     },
     "6861.T": {
       "symbol": "6861.T",
@@ -60,11 +60,11 @@
       "currency": "JPY",
       "entry_date": "2026-12-25",
       "entry_price": 15630.0,
-      "last_price": 15585.0,
+      "last_price": 15575.0,
       "stop_loss": 14487.39,
       "take_profit": 18143.74,
       "position_size_pct": 13.7,
-      "unrealized_pnl_pct": -0.29
+      "unrealized_pnl_pct": -0.35
     }
   },
   "closed_trades": [
@@ -109,7 +109,7 @@
       "reason": "STOP_LOSS"
     }
   ],
-  "updated_at": "2026-12-29T04:38:20.392957+00:00",
+  "updated_at": "2026-12-30T03:29:37.644453+00:00",
   "stats": {
     "open_count": 5,
     "closed_count": 4,
