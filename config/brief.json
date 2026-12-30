@@ -34,6 +34,7 @@
     "max_paper_positions": 10
   },
   "strategy_params": {
-    "use_sma200_filter": true
+    "use_sma200_filter": true,
+    "max_hold_days": 90
   }
 }
