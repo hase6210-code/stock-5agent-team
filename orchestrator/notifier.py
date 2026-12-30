@@ -10,8 +10,8 @@ import json
 import os
 import urllib.error
 import urllib.request
-from datetime import datetime
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Tuple
 
 from orchestrator.models import IntegratedSignal, VerificationReport
 
@@ -20,6 +20,115 @@ EXIT_REASON_LABELS = {
     "TAKE_PROFIT": "利確 (TP到達)",
     "TIME_STOP": "期限決済 (75日TIME_STOP)",
 }
+
+DEFAULT_USDJPY = 150.0
+USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+
+
+def fetch_usdjpy_rate(timeout: int = 8) -> Tuple[float, str]:
+    """Fetch latest USD/JPY spot rate from Yahoo Finance with safe fallback."""
+    url = "https://query1.finance.yahoo.com/v8/finance/chart/JPY=X?range=5d&interval=1d"
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        res = (data.get("chart", {}).get("result") or [None])[0]
+        if res:
+            ts = res.get("timestamp") or []
+            closes = (res.get("indicators", {}).get("quote") or [{}])[0].get("close") or []
+            for t, c in zip(reversed(ts), reversed(closes)):
+                if c is not None and float(c) > 0:
+                    d = datetime.fromtimestamp(t, tz=timezone.utc).strftime("%Y-%m-%d")
+                    return round(float(c), 2), d
+    except Exception:  # noqa: BLE001
+        pass
+    return DEFAULT_USDJPY, datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def _next_business_day(date_str: str) -> str:
+    try:
+        d = datetime.strptime(date_str[:10], "%Y-%m-%d").date() + timedelta(days=1)
+        while d.weekday() >= 5:
+            d += timedelta(days=1)
+        return d.isoformat()
+    except Exception:  # noqa: BLE001
+        return date_str[:10]
+
+
+def _build_phase2a_buy_payload(
+    *,
+    symbol: str,
+    name: str,
+    market: str,
+    currency: str,
+    price: float,
+    entry: float,
+    stop_loss: float,
+    take_profit: float,
+    risk_reward: Optional[float],
+    position_size_pct: float,
+    confidence_score: Optional[int],
+    already_held: bool,
+    signal_date: str,
+    fx_rate_usdjpy: float,
+    fx_date: str,
+    initial_capital_jpy: float,
+    budget_100k_jpy: float = 100000.0,
+) -> Dict[str, Any]:
+    """Builds a Phase 2a-ready BUY signal entry without any private account balances."""
+    fx = 1.0 if currency == "JPY" else fx_rate_usdjpy
+    price_jpy = round(price * fx, 2)
+    entry_jpy = round(entry * fx, 2)
+    risk_per_share_jpy = round(max(0.0, (entry - stop_loss) * fx), 2)
+
+    is_jp = market == "JP"
+    lot_size = 100 if is_jp else 1
+    # Tokyo Stock Exchange liquid large-caps in watchlist support SBI S-Kabu (1-share odd-lot)
+    s_kabu_available = is_jp
+    lot_cost_jpy = round(price_jpy * lot_size, 2)
+    min_cost_jpy = price_jpy if (s_kabu_available or not is_jp) else lot_cost_jpy
+
+    # 100k JPY Phase 2a budget sizing (unit = 1 share for US or S-Kabu JP, else 100-share lot)
+    unit_shares = 1 if (s_kabu_available or not is_jp) else lot_size
+    unit_cost = min_cost_jpy
+    max_units = int(budget_100k_jpy // unit_cost) if unit_cost > 0 else 0
+    shares_100k = max_units * unit_shares
+    required_jpy = round(shares_100k * price_jpy, 2)
+    budget_usage_pct = round((required_jpy / budget_100k_jpy) * 100.0, 2) if budget_100k_jpy > 0 else 0.0
+
+    return {
+        # Core & backward-compatible fields
+        "symbol": symbol,
+        "ticker": symbol,
+        "name": name,
+        "market": market,
+        "currency": currency,
+        "price": round(price, 4),
+        "price_jpy": price_jpy,
+        "fx_rate_usdjpy": fx_rate_usdjpy,
+        "fx_date": fx_date,
+        "lot_size": lot_size,
+        "lot_cost_jpy": lot_cost_jpy,
+        "min_cost_jpy": min_cost_jpy,
+        "s_kabu_available": s_kabu_available,
+        "entry": round(entry, 4),
+        "entry_price": round(entry, 4),
+        "stop_loss": round(stop_loss, 4),
+        "take_profit": round(take_profit, 4),
+        "risk_reward": risk_reward,
+        "risk_per_share_jpy": risk_per_share_jpy,
+        "position_size_pct": position_size_pct,
+        "suggested_amount_jpy": round(initial_capital_jpy * (position_size_pct / 100.0)),
+        "position_size_100k": {
+            "shares": shares_100k,
+            "required_jpy": required_jpy,
+            "budget_usage_pct": budget_usage_pct,
+        },
+        "confidence_score": confidence_score,
+        "already_held": already_held,
+        "signal_date": signal_date,
+        "valid_until": _next_business_day(signal_date),
+    }
 
 
 def _weekdays_between(start_date_str: str, end_date_str: str) -> int:
@@ -56,11 +165,20 @@ def compute_trade_actions(
     initial_capital_jpy: float = 1000000.0,
     max_hold_days: int = 0,
     near_threshold_pct: float = 2.0,
+    fx_rate_usdjpy: Optional[float] = None,
+    fx_date: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Computes concrete BUY / SELL / NEAR-LIMIT actions for today's run."""
     prev_open = (prev_ledger or {}).get("open_positions", {})
     prev_closed = (prev_ledger or {}).get("closed_trades", [])
     signal_map = {s.symbol: s for s in signals}
+
+    if fx_rate_usdjpy is None or fx_date is None:
+        fetched_fx, fetched_fx_date = fetch_usdjpy_rate()
+        fx_rate_usdjpy = fx_rate_usdjpy if fx_rate_usdjpy is not None else fetched_fx
+        fx_date = fx_date if fx_date is not None else fetched_fx_date
+
+    today_fallback = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     new_buys: List[Dict[str, Any]] = []
     exits: List[Dict[str, Any]] = []
@@ -78,6 +196,7 @@ def compute_trade_actions(
             exits.append(
                 {
                     "symbol": tr["symbol"],
+                    "ticker": tr["symbol"],
                     "name": tr["name"],
                     "currency": currency,
                     "reason": tr["reason"],
@@ -93,20 +212,26 @@ def compute_trade_actions(
             if sym not in prev_open:
                 sig = signal_map.get(sym)
                 pos_pct = float(pos.get("position_size_pct", 0.0))
+                sig_date = (sig.as_of if sig and sig.as_of != "N/A" else pos.get("entry_date") or today_fallback)
                 new_buys.append(
-                    {
-                        "symbol": sym,
-                        "name": pos["name"],
-                        "market": pos.get("market", sig.market if sig else ""),
-                        "currency": pos.get("currency", sig.currency if sig else "USD"),
-                        "entry_price": pos["entry_price"],
-                        "stop_loss": pos["stop_loss"],
-                        "take_profit": pos["take_profit"],
-                        "risk_reward": sig.risk_reward if sig else None,
-                        "position_size_pct": pos_pct,
-                        "suggested_amount_jpy": round(cap * (pos_pct / 100.0)),
-                        "confidence_score": sig.confidence_score if sig else None,
-                    }
+                    _build_phase2a_buy_payload(
+                        symbol=sym,
+                        name=pos["name"],
+                        market=pos.get("market", sig.market if sig else "US"),
+                        currency=pos.get("currency", sig.currency if sig else "USD"),
+                        price=float(sig.close if sig and sig.close > 0 else pos["entry_price"]),
+                        entry=float(pos["entry_price"]),
+                        stop_loss=float(pos["stop_loss"]),
+                        take_profit=float(pos["take_profit"]),
+                        risk_reward=sig.risk_reward if sig else None,
+                        position_size_pct=pos_pct,
+                        confidence_score=sig.confidence_score if sig else None,
+                        already_held=False,
+                        signal_date=sig_date,
+                        fx_rate_usdjpy=fx_rate_usdjpy,
+                        fx_date=fx_date,
+                        initial_capital_jpy=cap,
+                    )
                 )
         active_positions = new_open
     else:
@@ -129,6 +254,7 @@ def compute_trade_actions(
                 exits.append(
                     {
                         "symbol": sym,
+                        "ticker": sym,
                         "name": pos["name"],
                         "currency": pos.get("currency", sig.currency),
                         "reason": reason,
@@ -142,24 +268,62 @@ def compute_trade_actions(
 
         if approved:
             for sig in signals:
-                if sig.action == "BUY" and sig.symbol not in prev_open and sig.entry_price:
+                if (
+                    sig.action == "BUY"
+                    and sig.symbol not in prev_open
+                    and sig.entry_price
+                    and sig.stop_loss
+                    and sig.take_profit
+                ):
                     pos_pct = float(sig.position_size_pct or 0.0)
+                    sig_date = sig.as_of if sig.as_of and sig.as_of != "N/A" else today_fallback
                     new_buys.append(
-                        {
-                            "symbol": sig.symbol,
-                            "name": sig.name,
-                            "market": sig.market,
-                            "currency": sig.currency,
-                            "entry_price": sig.entry_price,
-                            "stop_loss": sig.stop_loss,
-                            "take_profit": sig.take_profit,
-                            "risk_reward": sig.risk_reward,
-                            "position_size_pct": pos_pct,
-                            "suggested_amount_jpy": round(cap * (pos_pct / 100.0)),
-                            "confidence_score": sig.confidence_score,
-                        }
+                        _build_phase2a_buy_payload(
+                            symbol=sig.symbol,
+                            name=sig.name,
+                            market=sig.market,
+                            currency=sig.currency,
+                            price=float(sig.close),
+                            entry=float(sig.entry_price),
+                            stop_loss=float(sig.stop_loss),
+                            take_profit=float(sig.take_profit),
+                            risk_reward=sig.risk_reward,
+                            position_size_pct=pos_pct,
+                            confidence_score=sig.confidence_score,
+                            already_held=False,
+                            signal_date=sig_date,
+                            fx_rate_usdjpy=fx_rate_usdjpy,
+                            fx_date=fx_date,
+                            initial_capital_jpy=cap,
+                        )
                     )
         active_positions = {k: v for k, v in prev_open.items() if k not in closed_syms}
+
+    # Build full Phase 2a BUY signal table (both new & already-held BUY signals)
+    buy_signals: List[Dict[str, Any]] = []
+    for sig in signals:
+        if sig.action == "BUY" and sig.entry_price and sig.stop_loss and sig.take_profit:
+            sig_date = sig.as_of if sig.as_of and sig.as_of != "N/A" else today_fallback
+            buy_signals.append(
+                _build_phase2a_buy_payload(
+                    symbol=sig.symbol,
+                    name=sig.name,
+                    market=sig.market,
+                    currency=sig.currency,
+                    price=float(sig.close),
+                    entry=float(sig.entry_price),
+                    stop_loss=float(sig.stop_loss),
+                    take_profit=float(sig.take_profit),
+                    risk_reward=sig.risk_reward,
+                    position_size_pct=float(sig.position_size_pct or 0.0),
+                    confidence_score=sig.confidence_score,
+                    already_held=sig.symbol in prev_open,
+                    signal_date=sig_date,
+                    fx_rate_usdjpy=fx_rate_usdjpy,
+                    fx_date=fx_date,
+                    initial_capital_jpy=cap,
+                )
+            )
 
     # Check remaining open positions for proximity to SL / TP (within near_threshold_pct)
     for sym, pos in active_positions.items():
@@ -204,6 +368,9 @@ def compute_trade_actions(
     return {
         "has_action": bool(new_buys or exits),
         "approved": approved,
+        "fx_rate_usdjpy": fx_rate_usdjpy,
+        "fx_date": fx_date,
+        "buy_signals": buy_signals,
         "new_buys": new_buys,
         "exits": exits,
         "near_alerts": near_alerts,

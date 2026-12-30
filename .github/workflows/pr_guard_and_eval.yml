@@ -1,0 +1,81 @@
+name: PR Safety Guard & 5Y IS/OOS Eval
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  guard-and-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (with base history for diff check)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fail-closed AGENTS.md & Lock Guard
+        run: |
+          python3 scripts/ci_pr_guard.py --base "origin/${{ github.base_ref }}" --head HEAD
+
+      - name: Run Locked 5Y IS/OOS Backtest & Export QuantStats CSVs
+        id: eval
+        run: |
+          set -euo pipefail
+          PR_NUM="${{ github.event.pull_request.number }}"
+          ART_DIR="logs/eval_artifacts/pr-${PR_NUM}"
+          python3 scripts/eval_5y_backtest.py --fetch-cache > /tmp/eval_5y.json
+          python3 scripts/export_quantstats_artifacts.py --out-dir "${ART_DIR}" > /tmp/qs_meta.json
+
+          python3 - <<'PY' > /tmp/pr_eval_comment.md
+          import json
+          from pathlib import Path
+
+          ev = json.loads(Path("/tmp/eval_5y.json").read_text(encoding="utf-8"))
+          qs = json.loads(Path("/tmp/qs_meta.json").read_text(encoding="utf-8"))
+          is_m = ev["in_sample_3_5y"]
+          oos_m = ev["out_of_sample_1_5y"]
+
+          md = f"""### 🤖 PR 自動チェック結果（Safety Guard + 5年 IS/OOS 評価）
+
+          - **AGENTS.md ロック検査（fail-closed）**: ✅ **PASS**（保護対象ファイル無変更・`SKILL.md` 500行以内＆`LOCKED-SAFETY`保護確認）
+          - **自動マージ**: 無効（人間の承認が必須）
+
+          #### 5年 IS/OOS バックテスト（`scripts/eval_5y_backtest.py` 固定評価器）
+          | 区分 | Calmar | 勝率 | 平均損益/回 | 平均リターン | 最大DD | 取引回数 |
+          | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+          | **In-Sample (3.5年)** | `{is_m['calmar']}` | `{is_m['win_rate_pct']}%` | `{is_m['avg_trade_pct']:+.2f}%` | `{is_m['mean_return_pct']:+.2f}%` | `{is_m['mean_max_dd_pct']}%` | `{is_m['trades']}` |
+          | **Out-of-Sample (1.5年・初見)** | `{oos_m['calmar']}` | `{oos_m['win_rate_pct']}%` | `{oos_m['avg_trade_pct']:+.2f}%` | `{oos_m['mean_return_pct']:+.2f}%` | `{oos_m['mean_max_dd_pct']}%` | `{oos_m['trades']}` |
+          | **Composite (`0.4*IS + 0.6*OOS`)** | **`{ev['composite_score']}`** | — | — | — | — | 対象 `{ev['tickers']}` 銘柄 |
+
+          #### QuantStats 独立検証用 CSV（CI Artifact に添付済み）
+          - `daily_returns.csv`: `{qs['trading_days']}` 取引日（`date,return` 小数形式）
+          - `trades.csv`: `{qs['total_trades']}` トレード（勝率 `{qs['win_rate_decimal']:.4f}` / FX `USDJPY={qs['fx_rate_usdjpy']}` as of `{qs['fx_date']}`）
+          """
+          print("\n".join(line.lstrip() for line in md.splitlines()))
+          PY
+          cat /tmp/pr_eval_comment.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload QuantStats CSV Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: quantstats-eval-pr-${{ github.event.pull_request.number }}
+          path: |
+            logs/eval_artifacts/pr-${{ github.event.pull_request.number }}/daily_returns.csv
+            logs/eval_artifacts/pr-${{ github.event.pull_request.number }}/trades.csv
+          if-no-files-found: error
+
+      - name: Post Eval Summary Comment on PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file /tmp/pr_eval_comment.md
