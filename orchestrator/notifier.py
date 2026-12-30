@@ -1,0 +1,489 @@
+"""Actionable trade-timing detector, email banner/subject builder, and LINE Messaging API notifier.
+
+Zero external dependencies (Python stdlib only).
+"""
+
+from __future__ import annotations
+
+import html as _html
+import json
+import os
+import urllib.error
+import urllib.request
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+from orchestrator.models import IntegratedSignal, VerificationReport
+
+EXIT_REASON_LABELS = {
+    "STOP_LOSS": "損切り (SL到達)",
+    "TAKE_PROFIT": "利確 (TP到達)",
+    "TIME_STOP": "期限決済 (75日TIME_STOP)",
+}
+
+
+def _weekdays_between(start_date_str: str, end_date_str: str) -> int:
+    try:
+        d0 = datetime.strptime(start_date_str[:10], "%Y-%m-%d").date()
+        d1 = datetime.strptime(end_date_str[:10], "%Y-%m-%d").date()
+        if d1 <= d0:
+            return 0
+        total_days = (d1 - d0).days
+        full_weeks, rem = divmod(total_days, 7)
+        weekdays = full_weeks * 5
+        start_wd = d0.weekday()
+        for offset in range(1, rem + 1):
+            if (start_wd + offset) % 7 < 5:
+                weekdays += 1
+        return weekdays
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def _fmt_price(val: Optional[float], currency: str = "USD") -> str:
+    if val is None:
+        return "-"
+    if currency == "JPY":
+        return f"¥{val:,.0f}"
+    return f"${val:,.2f}"
+
+
+def compute_trade_actions(
+    prev_ledger: Optional[Dict[str, Any]],
+    new_ledger: Optional[Dict[str, Any]],
+    signals: List[IntegratedSignal],
+    approved: bool = True,
+    initial_capital_jpy: float = 1000000.0,
+    max_hold_days: int = 0,
+    near_threshold_pct: float = 2.0,
+) -> Dict[str, Any]:
+    """Computes concrete BUY / SELL / NEAR-LIMIT actions for today's run."""
+    prev_open = (prev_ledger or {}).get("open_positions", {})
+    prev_closed = (prev_ledger or {}).get("closed_trades", [])
+    signal_map = {s.symbol: s for s in signals}
+
+    new_buys: List[Dict[str, Any]] = []
+    exits: List[Dict[str, Any]] = []
+    near_alerts: List[Dict[str, Any]] = []
+
+    if new_ledger is not None:
+        new_open = new_ledger.get("open_positions", {})
+        new_closed = new_ledger.get("closed_trades", [])
+        cap = float(new_ledger.get("initial_capital_jpy", initial_capital_jpy))
+
+        # Newly closed positions from today's ledger update
+        for tr in new_closed[len(prev_closed) :]:
+            sig = signal_map.get(tr["symbol"])
+            currency = sig.currency if sig else prev_open.get(tr["symbol"], {}).get("currency", "USD")
+            exits.append(
+                {
+                    "symbol": tr["symbol"],
+                    "name": tr["name"],
+                    "currency": currency,
+                    "reason": tr["reason"],
+                    "reason_ja": EXIT_REASON_LABELS.get(tr["reason"], tr["reason"]),
+                    "entry_price": tr["entry_price"],
+                    "exit_price": tr["exit_price"],
+                    "pnl_pct": tr["pnl_pct"],
+                }
+            )
+
+        # Newly opened BUY positions from today's ledger update
+        for sym, pos in new_open.items():
+            if sym not in prev_open:
+                sig = signal_map.get(sym)
+                pos_pct = float(pos.get("position_size_pct", 0.0))
+                new_buys.append(
+                    {
+                        "symbol": sym,
+                        "name": pos["name"],
+                        "market": pos.get("market", sig.market if sig else ""),
+                        "currency": pos.get("currency", sig.currency if sig else "USD"),
+                        "entry_price": pos["entry_price"],
+                        "stop_loss": pos["stop_loss"],
+                        "take_profit": pos["take_profit"],
+                        "risk_reward": sig.risk_reward if sig else None,
+                        "position_size_pct": pos_pct,
+                        "suggested_amount_jpy": round(cap * (pos_pct / 100.0)),
+                        "confidence_score": sig.confidence_score if sig else None,
+                    }
+                )
+        active_positions = new_open
+    else:
+        # Dry-run or unapproved run: compute hypothetical actions without mutating ledger
+        cap = float((prev_ledger or {}).get("initial_capital_jpy", initial_capital_jpy))
+        closed_syms = set()
+        for sym, pos in prev_open.items():
+            sig = signal_map.get(sym)
+            if not sig or sig.close <= 0:
+                continue
+            reason = None
+            if sig.close <= pos["stop_loss"]:
+                reason = "STOP_LOSS"
+            elif sig.close >= pos["take_profit"]:
+                reason = "TAKE_PROFIT"
+            elif max_hold_days > 0 and _weekdays_between(pos.get("entry_date", ""), sig.as_of) >= max_hold_days:
+                reason = "TIME_STOP"
+            if reason:
+                pnl_pct = round(((sig.close - pos["entry_price"]) / pos["entry_price"]) * 100.0, 2)
+                exits.append(
+                    {
+                        "symbol": sym,
+                        "name": pos["name"],
+                        "currency": pos.get("currency", sig.currency),
+                        "reason": reason,
+                        "reason_ja": EXIT_REASON_LABELS.get(reason, reason),
+                        "entry_price": pos["entry_price"],
+                        "exit_price": sig.close,
+                        "pnl_pct": pnl_pct,
+                    }
+                )
+                closed_syms.add(sym)
+
+        if approved:
+            for sig in signals:
+                if sig.action == "BUY" and sig.symbol not in prev_open and sig.entry_price:
+                    pos_pct = float(sig.position_size_pct or 0.0)
+                    new_buys.append(
+                        {
+                            "symbol": sig.symbol,
+                            "name": sig.name,
+                            "market": sig.market,
+                            "currency": sig.currency,
+                            "entry_price": sig.entry_price,
+                            "stop_loss": sig.stop_loss,
+                            "take_profit": sig.take_profit,
+                            "risk_reward": sig.risk_reward,
+                            "position_size_pct": pos_pct,
+                            "suggested_amount_jpy": round(cap * (pos_pct / 100.0)),
+                            "confidence_score": sig.confidence_score,
+                        }
+                    )
+        active_positions = {k: v for k, v in prev_open.items() if k not in closed_syms}
+
+    # Check remaining open positions for proximity to SL / TP (within near_threshold_pct)
+    for sym, pos in active_positions.items():
+        if any(b["symbol"] == sym for b in new_buys):
+            continue
+        sig = signal_map.get(sym)
+        price = sig.close if (sig and sig.close > 0) else float(pos.get("last_price", 0.0))
+        if price <= 0:
+            continue
+        sl = float(pos.get("stop_loss", 0.0))
+        tp = float(pos.get("take_profit", 0.0))
+        dist_sl_pct = ((price - sl) / price) * 100.0 if sl > 0 else 999.0
+        dist_tp_pct = ((tp - price) / price) * 100.0 if tp > 0 else 999.0
+        if 0 < dist_sl_pct <= near_threshold_pct:
+            near_alerts.append(
+                {
+                    "symbol": sym,
+                    "name": pos["name"],
+                    "currency": pos.get("currency", "USD"),
+                    "kind": "NEAR_SL",
+                    "kind_ja": f"損切りラインまであと {dist_sl_pct:.1f}%",
+                    "last_price": price,
+                    "target_price": sl,
+                }
+            )
+        elif 0 < dist_tp_pct <= near_threshold_pct:
+            near_alerts.append(
+                {
+                    "symbol": sym,
+                    "name": pos["name"],
+                    "currency": pos.get("currency", "USD"),
+                    "kind": "NEAR_TP",
+                    "kind_ja": f"利確ラインまであと {dist_tp_pct:.1f}%",
+                    "last_price": price,
+                    "target_price": tp,
+                }
+            )
+
+    # Already-held BUY signals (for clarity so user knows why a BUY table row isn't a "new buy")
+    held_buy_symbols = [s.symbol for s in signals if s.action == "BUY" and s.symbol in prev_open]
+
+    return {
+        "has_action": bool(new_buys or exits),
+        "approved": approved,
+        "new_buys": new_buys,
+        "exits": exits,
+        "near_alerts": near_alerts,
+        "held_buy_symbols": held_buy_symbols,
+        "open_count": len(active_positions),
+    }
+
+
+def build_email_subject(date_str: str, actions: Dict[str, Any], approved: bool) -> str:
+    """Creates an immediately scannable email subject distinguishing action vs no-action days."""
+    buys = actions.get("new_buys", [])
+    exits = actions.get("exits", [])
+    open_count = int(actions.get("open_count", 0))
+
+    if not approved:
+        return f"【要確認・売買保留】{date_str} Verifier監査未承認（エントリー見送り）"
+
+    if buys or exits:
+        parts: List[str] = []
+        syms: List[str] = []
+        if buys:
+            parts.append(f"新規BUY {len(buys)}件")
+            syms.extend(b["symbol"] for b in buys[:2])
+        if exits:
+            parts.append(f"売り決済 {len(exits)}件")
+            syms.extend(e["symbol"] for e in exits[:2])
+        sym_hint = "・".join(syms[:3])
+        return f"【要売買】{date_str} {' / '.join(parts)}（{sym_hint}）"
+
+    if open_count > 0:
+        return f"【売買なし】{date_str} 保有{open_count}銘柄を継続（新規・決済なし）"
+    return f"【売買なし】{date_str} 様子見（BUY候補・保有ポジションなし）"
+
+
+def build_action_banner_md(actions: Dict[str, Any]) -> List[str]:
+    """Renders top-of-report Markdown section highlighting concrete trade actions."""
+    buys = actions.get("new_buys", [])
+    exits = actions.get("exits", [])
+    nears = actions.get("near_alerts", [])
+    open_count = int(actions.get("open_count", 0))
+
+    lines: List[str] = ["## 0. 本日の売買アクション", ""]
+    if not actions.get("approved", True):
+        lines.append("> **【要確認・売買保留】** 独立 Verifier 監査に未合格のため、本日の新規エントリーは見送りです。")
+        lines.append("")
+        return lines
+
+    if not buys and not exits:
+        lines.append(
+            f"> **【売買なし】** 本日は新規BUY・売り決済ともにありません（保有中 {open_count}銘柄を継続）。"
+        )
+    else:
+        if buys:
+            lines.append(f"### 🟢 今日買う銘柄（新規BUY: {len(buys)}件）")
+            for b in buys:
+                cur = b.get("currency", "USD")
+                lines.append(
+                    f"- **{b['symbol']}（{b['name']}）**: Entry {_fmt_price(b['entry_price'], cur)} "
+                    f"/ 損切り(SL) {_fmt_price(b['stop_loss'], cur)} "
+                    f"/ 利確(TP) {_fmt_price(b['take_profit'], cur)} "
+                    f"/ R:R 1:{b.get('risk_reward', '-')} / 推奨枠 {b['position_size_pct']}%（目安 ¥{b['suggested_amount_jpy']:,}）"
+                )
+            lines.append("")
+        if exits:
+            lines.append(f"### 🔴 今日売る銘柄（決済シグナル: {len(exits)}件）")
+            for e in exits:
+                cur = e.get("currency", "USD")
+                lines.append(
+                    f"- **{e['symbol']}（{e['name']}）**【{e['reason_ja']}】: "
+                    f"{_fmt_price(e['entry_price'], cur)} → {_fmt_price(e['exit_price'], cur)} "
+                    f"(**{e['pnl_pct']:+.2f}%**)"
+                )
+            lines.append("")
+
+    if nears:
+        lines.append("### 🟡 決済ライン接近（2%以内）")
+        for n in nears:
+            cur = n.get("currency", "USD")
+            lines.append(
+                f"- `{n['symbol']}`（{n['name']}）: {n['kind_ja']} "
+                f"（現在 {_fmt_price(n['last_price'], cur)} / ライン {_fmt_price(n['target_price'], cur)}）"
+            )
+    lines.append("")
+    return lines
+
+
+def build_action_banner_html(actions: Dict[str, Any]) -> str:
+    """Renders an unmistakable top action card for HTML email reports."""
+    buys = actions.get("new_buys", [])
+    exits = actions.get("exits", [])
+    nears = actions.get("near_alerts", [])
+    open_count = int(actions.get("open_count", 0))
+
+    if not actions.get("approved", True):
+        return (
+            "<div style='border:2px solid #cf222e;background:#fff1f2;border-radius:10px;padding:14px 16px;margin:14px 0;'>"
+            "<div style='font-weight:800;font-size:15px;color:#cf222e;'>⚠️ 本日の売買アクション：要確認（売買保留）</div>"
+            "<div style='font-size:13px;margin-top:4px;'>独立 Verifier 監査に未合格のため、新規エントリーは見送りです。</div>"
+            "</div>"
+        )
+
+    if not buys and not exits:
+        near_html = ""
+        if nears:
+            items = "".join(
+                f"<li><strong>{_html.escape(n['symbol'])}</strong>（{_html.escape(n['name'])}）："
+                f"{_html.escape(n['kind_ja'])}（現在 {_html.escape(_fmt_price(n['last_price'], n['currency']))}）</li>"
+                for n in nears
+            )
+            near_html = f"<div style='margin-top:8px;font-size:13px;color:#9a6700;'><strong>🟡 決済ライン接近:</strong><ul style='margin:4px 0 0 18px;padding:0;'>{items}</ul></div>"
+        return (
+            "<div style='border:1px solid #d0d7de;background:#f6f8fa;border-radius:10px;padding:14px 16px;margin:14px 0;'>"
+            "<div style='font-weight:800;font-size:15px;color:#24292f;'>✅ 本日の売買アクション：売買なし</div>"
+            f"<div style='font-size:13px;color:#57606a;margin-top:4px;'>新規BUY・売り決済はありません（保有中 {open_count}銘柄を継続）。無理に動かず様子見です。</div>"
+            f"{near_html}"
+            "</div>"
+        )
+
+    blocks: List[str] = [
+        "<div style='border:2px solid #d97706;background:#fffbeb;border-radius:10px;padding:14px 16px;margin:14px 0;'>",
+        "<div style='font-weight:800;font-size:16px;color:#b45309;margin-bottom:8px;'>🚨 本日の売買アクションあり</div>",
+    ]
+    if buys:
+        blocks.append(f"<div style='font-weight:700;color:#15803d;margin-top:6px;'>🟢 今日買う銘柄（新規BUY: {len(buys)}件）</div><ul style='margin:4px 0 8px 18px;padding:0;font-size:13px;'>")
+        for b in buys:
+            cur = b.get("currency", "USD")
+            blocks.append(
+                f"<li style='margin-bottom:4px;'><strong>{_html.escape(b['symbol'])}</strong>（{_html.escape(b['name'])}）<br>"
+                f"Entry <strong>{_html.escape(_fmt_price(b['entry_price'], cur))}</strong> / "
+                f"損切り(SL) {_html.escape(_fmt_price(b['stop_loss'], cur))} / "
+                f"利確(TP) {_html.escape(_fmt_price(b['take_profit'], cur))} / "
+                f"R:R 1:{b.get('risk_reward', '-')} / 推奨枠 {b['position_size_pct']}%（目安 ¥{b['suggested_amount_jpy']:,}）</li>"
+            )
+        blocks.append("</ul>")
+
+    if exits:
+        blocks.append(f"<div style='font-weight:700;color:#b91c1c;margin-top:6px;'>🔴 今日売る銘柄（決済シグナル: {len(exits)}件）</div><ul style='margin:4px 0 8px 18px;padding:0;font-size:13px;'>")
+        for e in exits:
+            cur = e.get("currency", "USD")
+            pnl_color = "#15803d" if e["pnl_pct"] >= 0 else "#b91c1c"
+            blocks.append(
+                f"<li style='margin-bottom:4px;'><strong>{_html.escape(e['symbol'])}</strong>（{_html.escape(e['name'])}）"
+                f"【{_html.escape(e['reason_ja'])}】<br>"
+                f"{_html.escape(_fmt_price(e['entry_price'], cur))} → {_html.escape(_fmt_price(e['exit_price'], cur))} "
+                f"(<strong style='color:{pnl_color};'>{e['pnl_pct']:+.2f}%</strong>)</li>"
+            )
+        blocks.append("</ul>")
+
+    if nears:
+        blocks.append("<div style='font-weight:700;color:#9a6700;margin-top:6px;'>🟡 決済ライン接近（2%以内）</div><ul style='margin:4px 0 0 18px;padding:0;font-size:13px;'>")
+        for n in nears:
+            cur = n.get("currency", "USD")
+            blocks.append(
+                f"<li><strong>{_html.escape(n['symbol'])}</strong>（{_html.escape(n['name'])}）："
+                f"{_html.escape(n['kind_ja'])}（現在 {_html.escape(_fmt_price(n['last_price'], cur))}）</li>"
+            )
+        blocks.append("</ul>")
+
+    blocks.append("</div>")
+    return "".join(blocks)
+
+
+def build_line_message(
+    date_str: str,
+    actions: Dict[str, Any],
+    verification: VerificationReport,
+    signals: List[IntegratedSignal],
+    dashboard_url: str = "",
+) -> str:
+    """Builds a concise, mobile-first LINE push notification (plain text, zero Markdown)."""
+    spy = next((s for s in signals if s.symbol == "SPY"), None)
+    spy_line = f"SPY地合い：{spy.trend}（{spy.close:,.2f}）" if spy else ""
+
+    buys = actions.get("new_buys", [])
+    exits = actions.get("exits", [])
+    nears = actions.get("near_alerts", [])
+    open_count = int(actions.get("open_count", 0))
+
+    lines: List[str] = []
+    if not verification.approved:
+        lines.append(f"⚠️【要確認・売買保留】{date_str}")
+        lines.append("Verifier監査に未合格のため、本日の新規エントリーは見送りです。")
+    elif buys or exits:
+        summary_tags: List[str] = []
+        if buys:
+            summary_tags.append(f"新規BUY {len(buys)}件")
+        if exits:
+            summary_tags.append(f"売り {len(exits)}件")
+        lines.append(f"🚨【要売買】{date_str} {'・'.join(summary_tags)}")
+        if spy_line:
+            lines.append(spy_line)
+
+        if buys:
+            lines.append("")
+            lines.append(f"🟢 今日買う銘柄（{len(buys)}件）")
+            for b in buys[:4]:
+                cur = b.get("currency", "USD")
+                lines.append(f"・{b['symbol']} {b['name']}")
+                lines.append(
+                    f"  買値目安 {_fmt_price(b['entry_price'], cur)} / SL {_fmt_price(b['stop_loss'], cur)} / TP {_fmt_price(b['take_profit'], cur)}"
+                )
+                lines.append(
+                    f"  R:R 1:{b.get('risk_reward', '-')} / 推奨枠 {b['position_size_pct']}%（目安 ¥{b['suggested_amount_jpy']:,}）"
+                )
+            if len(buys) > 4:
+                lines.append(f"  ※他 {len(buys) - 4}件はレポート参照")
+
+        if exits:
+            lines.append("")
+            lines.append(f"🔴 今日売る銘柄（{len(exits)}件）")
+            for e in exits[:4]:
+                cur = e.get("currency", "USD")
+                lines.append(f"・{e['symbol']} {e['name']}【{e['reason_ja']}】")
+                lines.append(
+                    f"  {_fmt_price(e['entry_price'], cur)} → {_fmt_price(e['exit_price'], cur)} ({e['pnl_pct']:+.2f}%)"
+                )
+    else:
+        lines.append(f"✅【売買なし】{date_str} 株式シグナル")
+        lines.append(f"新規BUY・売り決済はありません（保有中 {open_count}銘柄を継続）。")
+        if spy_line:
+            lines.append(spy_line)
+
+    if nears:
+        lines.append("")
+        lines.append("🟡 決済ライン接近（2%以内）")
+        for n in nears[:3]:
+            lines.append(f"・{n['symbol']} {n['name']}：{n['kind_ja']}")
+
+    if dashboard_url:
+        lines.append("")
+        lines.append(f"📊 ダッシュボード：{dashboard_url}")
+
+    lines.append("※最終的な投資判断はご自身で行ってください")
+    return "\n".join(lines)
+
+
+def send_line_push(
+    text_message: str,
+    channel_access_token: Optional[str] = None,
+    user_id: Optional[str] = None,
+    timeout: int = 15,
+) -> bool:
+    """Sends a push text message via LINE Messaging API (stdlib only).
+
+    Required env vars:
+      LINE_CHANNEL_ACCESS_TOKEN
+      LINE_USER_ID (single userId, or comma-separated multiple userIds)
+    """
+    token = (channel_access_token or os.environ.get("LINE_CHANNEL_ACCESS_TOKEN") or "").strip()
+    raw_ids = (user_id or os.environ.get("LINE_USER_ID") or "").strip()
+    if not token or not raw_ids:
+        print("[line] LINE_CHANNEL_ACCESS_TOKEN or LINE_USER_ID is not set; skipping LINE push.")
+        return False
+
+    targets = [uid.strip() for uid in raw_ids.split(",") if uid.strip()]
+    if not targets:
+        return False
+
+    url = "https://api.line.me/v2/bot/message/push"
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}",
+    }
+
+    sent_any = False
+    for to_id in targets:
+        payload = json.dumps(
+            {
+                "to": to_id,
+                "messages": [{"type": "text", "text": text_message[:4900]}],
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                if 200 <= resp.status < 300:
+                    sent_any = True
+                    print(f"[line] Sent LINE push notification (status={resp.status})")
+        except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+            print(f"[line] Failed to send LINE push notification: {exc}")
+
+    return sent_any

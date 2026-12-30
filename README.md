@@ -33,9 +33,12 @@
    - `EMAIL_RECIPIENT`: 送信先メールアドレス
    - `SMTP_USER`: 送信元 Gmail アドレス（例: `you@gmail.com`）
    - `SMTP_PASS`: Google アカウントの **アプリパスワード**（16桁・スペースなし）
-   - `DASHBOARD_URL`: GitHub Pages の公開 URL（設定するとメール上部にスマホ用ボタンが出ます）
-   - （任意）`GEMINI_API_KEY`: 設定するとレポート冒頭に Gemini のエグゼクティブ要約が追加されます
+   - `DASHBOARD_URL`: GitHub Pages の公開 URL（設定するとメール上部＆LINE通知にスマホ用リンクが出ます）
+   - （任意）`GEMINI_API_KEY`: 設定するとレポート冒頭に Gemini のエグゼクティブ要約（`SKILL.md` 連動）が追加されます
+   - （任意・LINE通知用）`LINE_CHANNEL_ACCESS_TOKEN`: LINE Developers Messaging API のチャネルアクセストークン（長期）
+   - （任意・LINE通知用）`LINE_USER_ID`: 通知先の LINE ユーザーID（`U`から始まる33文字。複数指定時はカンマ区切り）
 4. **Actions** タブから `Daily 5-Agent Stock Signal & Paper Trade` を選び、**Run workflow** を押してテスト実行すれば完了です。
+   - メール件名・LINE冒頭は **`【要売買】新規BUY / 売り決済`** と **`【売買なし】保有継続`** で自動判別されます。
 
 ## ローカル実行コマンド
 
