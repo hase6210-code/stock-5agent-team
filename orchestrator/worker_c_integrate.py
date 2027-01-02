@@ -240,6 +240,88 @@ class IntegrateWorker:
                 raw = parts[2].strip()
         return raw
 
+    @staticmethod
+    def _fmt_ccy(val: Optional[float], currency: str) -> str:
+        if val is None:
+            return "-"
+        if currency == "JPY":
+            return f"¥{val:,.0f}"
+        return f"${val:,.2f}"
+
+    @staticmethod
+    def _trend_label_ja(trend: str) -> str:
+        mapping = {
+            "UPTREND": "上昇トレンド",
+            "SIDEWAYS": "レンジ横ばい",
+            "DOWNTREND": "下降トレンド（警戒）",
+        }
+        return mapping.get(trend, trend)
+
+    def _summarize_context(
+        self,
+        signals: List[IntegratedSignal],
+        ledger: Optional[Dict[str, Any]],
+        trade_actions: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        buys = [s for s in signals if s.action == "BUY"]
+        watches = [s for s in signals if s.action == "WATCH"]
+        avoids = [s for s in signals if s.action == "AVOID"]
+
+        open_map = (ledger or {}).get("open_positions", {}) if ledger else {}
+        held_syms = set(open_map.keys())
+        if trade_actions is not None:
+            new_buy_syms = {b["symbol"] for b in trade_actions.get("new_buys", [])}
+            new_buy_signals = [s for s in buys if s.symbol in new_buy_syms]
+            held_buy_signals = [s for s in buys if s.symbol not in new_buy_syms]
+        elif ledger is not None:
+            new_buy_signals = [s for s in buys if s.symbol not in held_syms]
+            held_buy_signals = [s for s in buys if s.symbol in held_syms]
+        else:
+            new_buy_signals = list(buys)
+            held_buy_signals = []
+
+        spy = next((s for s in signals if s.symbol == "SPY"), None)
+
+        # Top unheld clean WATCH candidates (up to 3)
+        clean_watches = [
+            s
+            for s in watches
+            if s.symbol != "SPY"
+            and s.symbol not in held_syms
+            and not s.risk_flags
+            and s.news_sentiment != "CAUTIOUS"
+        ][:3]
+
+        skeptic_demoted = [
+            f"{s.symbol} {s.name}"
+            for s in watches + avoids
+            if any("Skeptic" in flg for flg in s.risk_flags)
+        ]
+        cautious_flagged = [
+            f"{s.symbol}"
+            for s in watches + avoids
+            if s.symbol != "SPY"
+            and (
+                any("Skeptic" not in flg for flg in s.risk_flags)
+                or s.news_sentiment == "CAUTIOUS"
+            )
+        ]
+
+        return {
+            "buys": buys,
+            "watches": watches,
+            "avoids": avoids,
+            "open_map": open_map,
+            "held_syms": held_syms,
+            "new_buy_signals": new_buy_signals,
+            "held_buy_signals": held_buy_signals,
+            "held_buy_set": {s.symbol for s in held_buy_signals},
+            "spy": spy,
+            "clean_watches": clean_watches,
+            "skeptic_demoted": skeptic_demoted,
+            "cautious_flagged": cautious_flagged,
+        }
+
     def render_markdown_report(
         self,
         plan: ExecutionPlan,
@@ -248,12 +330,15 @@ class IntegrateWorker:
         ledger: Optional[Dict[str, Any]] = None,
         trade_actions: Optional[Dict[str, Any]] = None,
     ) -> str:
-        buys = [s for s in signals if s.action == "BUY"]
-        watches = [s for s in signals if s.action == "WATCH"]
-        avoids = [s for s in signals if s.action == "AVOID"]
+        ctx = self._summarize_context(signals, ledger, trade_actions)
+        buys = ctx["buys"]
+        watches = ctx["watches"]
+        avoids = ctx["avoids"]
+        new_buy_signals: List[IntegratedSignal] = ctx["new_buy_signals"]
+        held_buy_signals: List[IntegratedSignal] = ctx["held_buy_signals"]
+        spy: Optional[IntegratedSignal] = ctx["spy"]
 
         # Optional Gemini executive commentary (if GEMINI_API_KEY is set), guided by evolving SKILL.md
-        ai_comment = None
         date_str = plan.created_at[:10] if plan.created_at else datetime.now(timezone.utc).strftime("%Y-%m-%d")
         summary_lines = [
             f"{s.symbol} ({s.name}): {s.action}, score={s.confidence_score}, close={s.close}, 1d={s.change_1d_pct:+.2f}%, rr={s.risk_reward}, news={s.news_sentiment}, flags={s.risk_flags}"
@@ -275,80 +360,101 @@ class IntegrateWorker:
         )
         ai_comment = call_gemini(base_prompt)
 
-        status_badge = "APPROVED (検証済み)" if verification.approved else "NEEDS REVIEW (要確認)"
         lines: List[str] = [
-            f"# 5-Agent 株式デイリーシグナルレポート",
-            "",
-            f"- **Run ID**: `{plan.run_id}` (Iteration: {verification.iteration})",
-            f"- **生成日時 (UTC)**: {plan.created_at}",
-            f"- **Verifier 判定**: **{status_badge}**",
-            f"- **サマリー**: BUY候補 `{len(buys)}`件 / WATCH `{len(watches)}`件 / AVOID `{len(avoids)}`件",
+            f"# 5-Agent 株式デイリー要点レポート（{date_str}）",
             "",
         ]
 
         if trade_actions is not None:
             lines.extend(build_action_banner_md(trade_actions))
 
-        if ai_comment:
-            lines.extend(["## Gemini エグゼクティブ要約", "", ai_comment, ""])
-
-        lines.extend(["## 1. BUY シグナル候補（検証済み）", ""])
-        if not buys:
-            lines.append("本日はすべてのリスク基準を満たす BUY シグナルはありませんでした（無理にエントリーしないのが安全です）。")
-            lines.append("")
+        # 1. Market & Audit 3-line summary
+        lines.extend(["## 1. 相場と監査の要点", ""])
+        if spy and spy.close > 0:
+            lines.append(
+                f"- **米国株ベンチマーク (SPY)**: {self._trend_label_ja(spy.trend)}（`{spy.trend}` / ${spy.close:,.2f} / 前日比 {spy.change_1d_pct:+.2f}%）"
+            )
+        held_buy_note = f"（ほか保有継続中のBUY {len(held_buy_signals)}件）" if held_buy_signals else ""
+        lines.append(
+            f"- **シグナル内訳（全{len(signals)}銘柄）**: 新規BUY **{len(new_buy_signals)}件**{held_buy_note} ／ 様子見(WATCH) {len(watches)}件 ／ 見送り(AVOID) {len(avoids)}件"
+        )
+        if verification.approved:
+            lines.append(
+                f"- **独立監査 (Verifier)**: ✅ **全{len(verification.checks)}項目クリア**（異常なし / Iteration {verification.iteration}）"
+            )
         else:
-            lines.append("| 銘柄 | 市場 | 終値 (前日比) | Entry | 損切り (SL) | 利確目安 (TP) | R:R | 推奨枠 | 1年BT勝率 / 収益率 | スコア |")
-            lines.append("| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
-            for s in buys:
+            failed = [c for c in verification.checks if not c.passed]
+            lines.append(
+                f"- **独立監査 (Verifier)**: ⚠️ **要確認（{len(failed)}項目未達）**"
+            )
+            for c in failed:
+                lines.append(f"  - ❌ {c.name}: {c.detail}")
+        lines.append("")
+
+        if ai_comment:
+            lines.extend(["### AI ブリーフ要約", "", ai_comment, ""])
+
+        # 2. Details ONLY for new actionable BUY candidates (eliminates duplicate noise for already-held positions)
+        if new_buy_signals:
+            lines.extend([f"## 2. 新規買い候補の根拠（{len(new_buy_signals)}件）", ""])
+            for s in new_buy_signals:
                 bt = s.backtest or {}
-                bt_str = f"{bt.get('win_rate_pct', 0)}% / {bt.get('total_return_pct', 0):+.1f}% ({bt.get('trades', 0)}回)"
+                bt_str = f"勝率 {bt.get('win_rate_pct', 0)}% / {bt.get('total_return_pct', 0):+.1f}%（{bt.get('trades', 0)}回）"
+                reasons_short = "・".join(s.technical_reasons[:3]) if s.technical_reasons else "トレンド基準クリア"
                 lines.append(
-                    f"| **{s.symbol}** {s.name} | {s.market} | {s.close:,.2f} ({s.change_1d_pct:+.2f}%) "
-                    f"| {s.entry_price:,.2f} | {s.stop_loss:,.2f} | {s.take_profit:,.2f} "
-                    f"| 1:{s.risk_reward} | {s.position_size_pct}% | {bt_str} | {s.confidence_score} |"
+                    f"- **{s.symbol} {s.name}**（スコア {s.confidence_score} ｜ 1年BT: {bt_str}）\n"
+                    f"  - 目安: 買値 {self._fmt_ccy(s.entry_price, s.currency)} ／ 損切り(SL) {self._fmt_ccy(s.stop_loss, s.currency)} "
+                    f"／ 利確(TP) {self._fmt_ccy(s.take_profit, s.currency)}（R:R 1:{s.risk_reward}）\n"
+                    f"  - 根拠: {reasons_short} ／ ニュース: `{s.news_sentiment}`"
                 )
             lines.append("")
-            for s in buys:
-                lines.append(f"### {s.symbol}（{s.name}）の詳細根拠")
-                for reason in s.technical_reasons:
-                    lines.append(f"- [テクニカル] {reason}")
-                lines.append(f"- [ニュース] センチメント: `{s.news_sentiment}`")
-                for h in s.top_headlines[:2]:
-                    lines.append(f"  - [{h['sentiment']}] {h['title']}")
-                lines.append("")
 
-        lines.extend(["## 2. WATCH / AVOID 一覧", ""])
-        lines.append("| 銘柄 | 判定 | 終値 (前日比) | ニュース | 警戒フラグ | スコア |")
-        lines.append("| :--- | :---: | :---: | :---: | :--- | :---: |")
-        for s in watches + avoids:
-            flags = ", ".join(s.risk_flags) if s.risk_flags else "-"
-            lines.append(
-                f"| {s.symbol} {s.name} | `{s.action}` | {s.close:,.2f} ({s.change_1d_pct:+.2f}%) "
-                f"| {s.news_sentiment} | {flags} | {s.confidence_score} |"
-            )
-        lines.append("")
-
-        lines.extend(["## 3. 独立 Verifier 監査結果", ""])
-        for chk in verification.checks:
-            mark = "PASS" if chk.passed else "FAIL"
-            lines.append(f"- **[{mark}]** {chk.name}: {chk.detail}")
-        lines.append("")
-
+        # 3. Current Open Positions (sorted by unrealized P&L descending)
         if ledger:
             stats = ledger.get("stats", {})
-            lines.extend(["## 4. ペーパートレード（仮想運用）状況", ""])
+            open_positions = list((ledger.get("open_positions") or {}).values())
+            open_positions.sort(key=lambda p: float(p.get("unrealized_pnl_pct", 0.0)), reverse=True)
+            sec_num = 3 if new_buy_signals else 2
+            lines.extend([f"## {sec_num}. 保有中ポジション（{len(open_positions)}銘柄）", ""])
             lines.append(
-                f"- 保有中: **{stats.get('open_count', 0)}銘柄** / 決済済: **{stats.get('closed_count', 0)}回** "
-                f"/ 勝率: **{stats.get('win_rate_pct', 0)}%** / 平均損益: **{stats.get('avg_closed_pnl_pct', 0):+.2f}%**"
+                f"累計決済: {stats.get('closed_count', 0)}回（勝率 {stats.get('win_rate_pct', 0)}% / 平均損益 {stats.get('avg_closed_pnl_pct', 0):+.2f}%）"
             )
-            for sym, pos in ledger.get("open_positions", {}).items():
-                lines.append(
-                    f"  - `{sym}` ({pos['name']}): Entry {pos['entry_price']:,.2f} → 現在 {pos['last_price']:,.2f} "
-                    f"({pos['unrealized_pnl_pct']:+.2f}%) / SL {pos['stop_loss']:,.2f} / TP {pos['take_profit']:,.2f}"
-                )
+            lines.append("")
+            if not open_positions:
+                lines.append("- 現在保有中のポジションはありません。")
+            else:
+                for pos in open_positions:
+                    sym = pos["symbol"]
+                    cur = pos.get("currency", "USD")
+                    pnl = float(pos.get("unrealized_pnl_pct", 0.0))
+                    tag = " `[BUY継続]`" if sym in ctx["held_buy_set"] else ""
+                    lines.append(
+                        f"- **{sym} {pos['name']}**{tag}: **{pnl:+.2f}%** "
+                        f"（買値 {self._fmt_ccy(pos['entry_price'], cur)} → 現在 {self._fmt_ccy(pos['last_price'], cur)} "
+                        f"｜ SL {self._fmt_ccy(pos['stop_loss'], cur)} / TP {self._fmt_ccy(pos['take_profit'], cur)}）"
+                    )
             lines.append("")
 
-        lines.append("> ※ 本レポートは情報整理およびペーパートレード検証用であり、投資の最終判断はご自身で行ってください。")
+        # 4. Concise Watchlist & Caution Highlights (3 lines instead of 17-row table)
+        last_sec = (4 if new_buy_signals else 3) if ledger else (3 if new_buy_signals else 2)
+        lines.extend([f"## {last_sec}. 監視銘柄の注目・警戒メモ", ""])
+        if ctx["clean_watches"]:
+            w_items = " ／ ".join(
+                f"**{s.symbol} {s.name}** ({s.confidence_score}点, {s.change_1d_pct:+.2f}%)"
+                for s in ctx["clean_watches"]
+            )
+            lines.append(f"- **次の注目候補（上位WATCH）**: {w_items}")
+        else:
+            lines.append("- **次の注目候補（上位WATCH）**: 該当なし（警戒フラグなしの高スコア候補なし）")
+
+        if ctx["skeptic_demoted"]:
+            lines.append(f"- **Skeptic見送り（過去1年BT・地合い基準未達）**: {', '.join(ctx['skeptic_demoted'])}")
+        if ctx["cautious_flagged"]:
+            lines.append(f"- **ニュース警戒フラグ検出**: {', '.join(ctx['cautious_flagged'])}")
+        lines.append("")
+        lines.append(
+            f"> ※ 全{len(signals)}銘柄のチャート・詳細スコアはダッシュボードで確認できます（Run ID: `{plan.run_id}`）。投資の最終判断はご自身で行ってください。"
+        )
         return "\n".join(lines) + "\n"
 
     def render_html_report(
@@ -359,119 +465,196 @@ class IntegrateWorker:
         ledger: Optional[Dict[str, Any]] = None,
         trade_actions: Optional[Dict[str, Any]] = None,
     ) -> str:
-        """Renders an email-ready HTML report with inline CSS for crisp table rendering."""
+        """Renders a concise, mobile-first HTML email digest readable in 15-30 seconds."""
         import html as _html
         import os as _os
 
-        buys = [s for s in signals if s.action == "BUY"]
-        watches = [s for s in signals if s.action == "WATCH"]
-        avoids = [s for s in signals if s.action == "AVOID"]
-        dashboard_url = _os.environ.get("DASHBOARD_URL", "").strip()
+        ctx = self._summarize_context(signals, ledger, trade_actions)
+        watches = ctx["watches"]
+        avoids = ctx["avoids"]
+        new_buy_signals: List[IntegratedSignal] = ctx["new_buy_signals"]
+        held_buy_signals: List[IntegratedSignal] = ctx["held_buy_signals"]
+        spy: Optional[IntegratedSignal] = ctx["spy"]
 
-        th_style = (
-            "border:1px solid #d0d7de;padding:8px 10px;background:#f6f8fa;"
-            "text-align:left;font-size:13px;white-space:nowrap;"
-        )
-        td_style = (
-            "border:1px solid #d0d7de;padding:8px 10px;font-size:13px;"
-            "vertical-align:top;"
-        )
-        badge_color = "#1a7f37" if verification.approved else "#cf222e"
-        status_text = "APPROVED (検証済み)" if verification.approved else "NEEDS REVIEW (要確認)"
+        date_str = plan.created_at[:10] if plan.created_at else datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        dashboard_url = _os.environ.get("DASHBOARD_URL", "").strip()
+        near_map = {
+            n["symbol"]: n["kind"]
+            for n in ((trade_actions or {}).get("near_alerts") or [])
+        }
 
         parts: List[str] = [
-            "<!DOCTYPE html><html><body style='font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif;color:#24292f;line-height:1.6;max-width:860px;margin:0 auto;padding:16px;'>",
-            "<h2 style='margin:0 0 8px 0;'>5-Agent 株式デイリーシグナルレポート</h2>",
+            "<!DOCTYPE html><html><body style='font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Hiragino Sans,Meiryo,sans-serif;"
+            "color:#0f172a;background:#ffffff;line-height:1.55;max-width:640px;margin:0 auto;padding:14px;'>",
+            "<div style='display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px;'>",
+            f"<h2 style='margin:0;font-size:18px;color:#0f172a;'>📊 5-Agent 株式デイリー要点（{_html.escape(date_str)}）</h2>",
+            "</div>",
             (
-                f"<p style='margin:0 0 14px 0;'><a href='{_html.escape(dashboard_url)}' "
+                f"<p style='margin:6px 0 12px 0;'><a href='{_html.escape(dashboard_url)}' "
                 "style='display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;"
                 "padding:9px 14px;border-radius:8px;font-weight:700;font-size:13px;'>"
-                "スマホでチャート＆ダッシュボードを開く &rarr;</a></p>"
+                "スマホでチャート＆全銘柄ダッシュボードを開く &rarr;</a></p>"
                 if dashboard_url
                 else ""
             ),
             build_action_banner_html(trade_actions) if trade_actions is not None else "",
-            f"<p style='margin:0 0 16px 0;font-size:13px;color:#57606a;'>"
-            f"Run ID: <code>{_html.escape(plan.run_id)}</code> (Iteration {verification.iteration}) | "
-            f"Verifier: <strong style='color:{badge_color};'>{status_text}</strong> | "
-            f"BUY: <strong>{len(buys)}</strong> / WATCH: {len(watches)} / AVOID: {len(avoids)}</p>",
-            "<h3 style='margin:20px 0 8px 0;'>1. BUY シグナル候補（検証済み）</h3>",
         ]
 
-        if not buys:
-            parts.append("<p>本日はすべてのリスク基準を満たす BUY シグナルはありませんでした。</p>")
+        # Section 1: 3-Line Market & Audit Summary Box
+        spy_html = ""
+        if spy and spy.close > 0:
+            spy_chg_col = "#15803d" if spy.change_1d_pct >= 0 else "#b91c1c"
+            spy_html = (
+                f"<div style='margin-bottom:4px;'>・<strong>相場地合い (SPY)</strong>："
+                f"{_html.escape(self._trend_label_ja(spy.trend))} "
+                f"（${spy.close:,.2f} / <span style='color:{spy_chg_col};font-weight:600;'>{spy.change_1d_pct:+.2f}%</span>）</div>"
+            )
+
+        held_note = f"（ほか保有継続BUY {len(held_buy_signals)}件）" if held_buy_signals else ""
+        if verification.approved:
+            audit_html = (
+                f"<div style='margin-bottom:2px;'>・<strong>独立監査</strong>："
+                f"<span style='color:#15803d;font-weight:700;'>✅ 全{len(verification.checks)}項目クリア</span>"
+                f" <span style='color:#64748b;font-size:12px;'>(Iter {verification.iteration})</span></div>"
+            )
         else:
-            parts.append("<table style='border-collapse:collapse;width:100%;margin-bottom:16px;'>")
-            parts.append(
-                f"<tr><th style='{th_style}'>銘柄</th><th style='{th_style}'>市場</th>"
-                f"<th style='{th_style}'>終値 (前日比)</th><th style='{th_style}'>Entry</th>"
-                f"<th style='{th_style}'>損切り(SL)</th><th style='{th_style}'>利確(TP)</th>"
-                f"<th style='{th_style}'>R:R</th><th style='{th_style}'>推奨枠</th>"
-                f"<th style='{th_style}'>1年BT</th><th style='{th_style}'>スコア</th></tr>"
+            failed = [c for c in verification.checks if not c.passed]
+            fail_items = "".join(
+                f"<li>{_html.escape(c.name)}: {_html.escape(c.detail)}</li>" for c in failed
             )
-            for s in buys:
-                bt = s.backtest or {}
-                bt_str = f"{bt.get('win_rate_pct', 0)}% / {bt.get('total_return_pct', 0):+.1f}% ({bt.get('trades', 0)}回)"
-                parts.append(
-                    f"<tr>"
-                    f"<td style='{td_style}'><strong>{_html.escape(s.symbol)}</strong><br>{_html.escape(s.name)}</td>"
-                    f"<td style='{td_style}'>{_html.escape(s.market)}</td>"
-                    f"<td style='{td_style}'>{s.close:,.2f} ({s.change_1d_pct:+.2f}%)</td>"
-                    f"<td style='{td_style}'>{s.entry_price:,.2f}</td>"
-                    f"<td style='{td_style}'>{s.stop_loss:,.2f}</td>"
-                    f"<td style='{td_style}'>{s.take_profit:,.2f}</td>"
-                    f"<td style='{td_style}'>1:{s.risk_reward}</td>"
-                    f"<td style='{td_style}'>{s.position_size_pct}%</td>"
-                    f"<td style='{td_style}'>{_html.escape(bt_str)}</td>"
-                    f"<td style='{td_style}'><strong>{s.confidence_score}</strong></td>"
-                    f"</tr>"
-                )
-            parts.append("</table>")
+            audit_html = (
+                f"<div style='color:#cf222e;font-weight:700;'>・⚠️ 独立監査 要確認（{len(failed)}項目未達）"
+                f"<ul style='margin:3px 0 0 18px;font-weight:400;font-size:12px;'>{fail_items}</ul></div>"
+            )
 
-        parts.append("<h3 style='margin:20px 0 8px 0;'>2. WATCH / AVOID 一覧</h3>")
-        parts.append("<table style='border-collapse:collapse;width:100%;margin-bottom:16px;'>")
         parts.append(
-            f"<tr><th style='{th_style}'>銘柄</th><th style='{th_style}'>判定</th>"
-            f"<th style='{th_style}'>終値 (前日比)</th><th style='{th_style}'>ニュース</th>"
-            f"<th style='{th_style}'>警戒フラグ</th><th style='{th_style}'>スコア</th></tr>"
+            "<div style='background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:11px 14px;margin:12px 0;font-size:13px;'>"
+            "<div style='font-weight:700;font-size:13.5px;color:#334155;margin-bottom:6px;'>📌 今日の相場と監査サマリー</div>"
+            f"{spy_html}"
+            f"<div style='margin-bottom:4px;'>・<strong>判定内訳（{len(signals)}銘柄）</strong>："
+            f"新規BUY <strong>{len(new_buy_signals)}件</strong>{_html.escape(held_note)} ／ "
+            f"様子見 {len(watches)}件 ／ 見送り {len(avoids)}件</div>"
+            f"{audit_html}"
+            "</div>"
         )
-        for s in watches + avoids:
-            flags = ", ".join(s.risk_flags) if s.risk_flags else "-"
-            parts.append(
-                f"<tr>"
-                f"<td style='{td_style}'>{_html.escape(s.symbol)} {_html.escape(s.name)}</td>"
-                f"<td style='{td_style}'><code>{_html.escape(s.action)}</code></td>"
-                f"<td style='{td_style}'>{s.close:,.2f} ({s.change_1d_pct:+.2f}%)</td>"
-                f"<td style='{td_style}'>{_html.escape(s.news_sentiment)}</td>"
-                f"<td style='{td_style}'>{_html.escape(flags)}</td>"
-                f"<td style='{td_style}'>{s.confidence_score}</td>"
-                f"</tr>"
-            )
-        parts.append("</table>")
 
-        parts.append("<h3 style='margin:20px 0 8px 0;'>3. 独立 Verifier 監査結果</h3><ul style='padding-left:20px;'>")
-        for chk in verification.checks:
-            color = "#1a7f37" if chk.passed else "#cf222e"
-            mark = "PASS" if chk.passed else "FAIL"
+        # Section 2: New BUY Candidate Cards (only when there are new actionable buys!)
+        if new_buy_signals:
             parts.append(
-                f"<li><strong style='color:{color};'>[{mark}]</strong> "
-                f"{_html.escape(chk.name)}: {_html.escape(chk.detail)}</li>"
+                f"<h3 style='margin:18px 0 8px 0;font-size:15px;color:#14532d;'>🟢 新規買い候補の根拠（{len(new_buy_signals)}件）</h3>"
             )
-        parts.append("</ul>")
+            for s in new_buy_signals:
+                bt = s.backtest or {}
+                bt_str = f"勝率 {bt.get('win_rate_pct', 0)}% / {bt.get('total_return_pct', 0):+.1f}%（{bt.get('trades', 0)}回）"
+                reasons_short = "・".join(s.technical_reasons[:3]) if s.technical_reasons else "トレンド基準クリア"
+                parts.append(
+                    "<div style='border:1px solid #bbf7d0;background:#f0fdf4;border-radius:10px;padding:11px 13px;margin-bottom:10px;font-size:13px;'>"
+                    f"<div style='display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap;'>"
+                    f"<div><strong style='font-size:14.5px;'>{_html.escape(s.symbol)} {_html.escape(s.name)}</strong> "
+                    f"<span style='font-size:12px;color:#15803d;font-weight:700;'>スコア {s.confidence_score}</span></div>"
+                    f"<div style='font-size:12px;color:#475569;'>1年BT: {_html.escape(bt_str)}</div>"
+                    "</div>"
+                    f"<div style='margin-top:5px;'>"
+                    f"買値 <strong>{_html.escape(self._fmt_ccy(s.entry_price, s.currency))}</strong> ｜ "
+                    f"損切り(SL) <span style='color:#cf222e;font-weight:600;'>{_html.escape(self._fmt_ccy(s.stop_loss, s.currency))}</span> ｜ "
+                    f"利確(TP) <span style='color:#15803d;font-weight:600;'>{_html.escape(self._fmt_ccy(s.take_profit, s.currency))}</span> "
+                    f"<span style='color:#64748b;font-size:12px;'>(R:R 1:{s.risk_reward})</span></div>"
+                    f"<div style='margin-top:4px;font-size:12px;color:#334155;'>根拠: {_html.escape(reasons_short)}（ニュース: {_html.escape(s.news_sentiment)}）</div>"
+                    "</div>"
+                )
 
+        # Section 3: Open Positions Table (4 compact columns — fits smartphone width without horizontal scroll)
         if ledger:
             stats = ledger.get("stats", {})
-            parts.append("<h3 style='margin:20px 0 8px 0;'>4. ペーパートレード（仮想運用）状況</h3>")
+            open_positions = list((ledger.get("open_positions") or {}).values())
+            open_positions.sort(key=lambda p: float(p.get("unrealized_pnl_pct", 0.0)), reverse=True)
+
             parts.append(
-                f"<p>保有中: <strong>{stats.get('open_count', 0)}銘柄</strong> / "
-                f"決済済: <strong>{stats.get('closed_count', 0)}回</strong> / "
-                f"勝率: <strong>{stats.get('win_rate_pct', 0)}%</strong></p>"
+                "<h3 style='margin:18px 0 6px 0;font-size:15px;color:#0f172a;'>💼 現在保有中のポジション（仮想運用）</h3>"
+                f"<div style='font-size:12px;color:#64748b;margin-bottom:8px;'>"
+                f"保有中 <strong>{len(open_positions)}銘柄</strong> ｜ "
+                f"累計決済 {stats.get('closed_count', 0)}回（勝率 {stats.get('win_rate_pct', 0)}% / 平均 {stats.get('avg_closed_pnl_pct', 0):+.2f}%）</div>"
             )
+            if not open_positions:
+                parts.append("<p style='font-size:13px;color:#64748b;'>現在保有中のポジションはありません。</p>")
+            else:
+                th = "border-bottom:2px solid #cbd5e1;padding:7px 6px;background:#f8fafc;text-align:left;font-size:12px;color:#475569;"
+                td = "border-bottom:1px solid #e2e8f0;padding:8px 6px;font-size:12.5px;vertical-align:middle;"
+                parts.append("<table style='border-collapse:collapse;width:100%;margin-bottom:14px;'>")
+                parts.append(
+                    f"<tr><th style='{th}'>銘柄</th><th style='{th}'>現在値<br><span style='font-weight:400;font-size:11px;'>(買値)</span></th>"
+                    f"<th style='{th}'>含み損益</th><th style='{th}'>損切り(SL)<br>利確(TP)</th></tr>"
+                )
+                for pos in open_positions:
+                    sym = pos["symbol"]
+                    cur = pos.get("currency", "USD")
+                    pnl = float(pos.get("unrealized_pnl_pct", 0.0))
+                    pnl_col = "#15803d" if pnl >= 0 else "#cf222e"
+
+                    badges: List[str] = []
+                    if sym in ctx["held_buy_set"]:
+                        badges.append(
+                            "<span style='display:inline-block;background:#dcfce7;color:#166534;font-size:10.5px;"
+                            "font-weight:700;padding:1px 5px;border-radius:4px;margin-top:2px;'>BUY継続</span>"
+                        )
+                    if near_map.get(sym) == "NEAR_TP":
+                        badges.append(
+                            "<span style='display:inline-block;background:#fef9c3;color:#854d0e;font-size:10.5px;"
+                            "font-weight:700;padding:1px 5px;border-radius:4px;margin-top:2px;'>利確接近</span>"
+                        )
+                    elif near_map.get(sym) == "NEAR_SL":
+                        badges.append(
+                            "<span style='display:inline-block;background:#fee2e2;color:#991b1b;font-size:10.5px;"
+                            "font-weight:700;padding:1px 5px;border-radius:4px;margin-top:2px;'>損切接近</span>"
+                        )
+                    badge_html = ("<br>" + " ".join(badges)) if badges else ""
+
+                    parts.append(
+                        "<tr>"
+                        f"<td style='{td}'><strong>{_html.escape(sym)}</strong><br>"
+                        f"<span style='font-size:11.5px;color:#475569;'>{_html.escape(pos['name'])}</span>{badge_html}</td>"
+                        f"<td style='{td}'><strong>{_html.escape(self._fmt_ccy(pos['last_price'], cur))}</strong><br>"
+                        f"<span style='font-size:11px;color:#64748b;'>({_html.escape(self._fmt_ccy(pos['entry_price'], cur))})</span></td>"
+                        f"<td style='{td}color:{pnl_col};font-weight:800;font-size:13.5px;'>{pnl:+.2f}%</td>"
+                        f"<td style='{td}font-size:11.5px;'>"
+                        f"<span style='color:#cf222e;'>SL {_html.escape(self._fmt_ccy(pos['stop_loss'], cur))}</span><br>"
+                        f"<span style='color:#15803d;'>TP {_html.escape(self._fmt_ccy(pos['take_profit'], cur))}</span></td>"
+                        "</tr>"
+                    )
+                parts.append("</table>")
+
+        # Section 4: Compact 3-Line Watchlist & Risk Highlights (replaces 17-row noise table)
+        parts.append(
+            "<div style='background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:11px 14px;margin:14px 0;font-size:12.5px;color:#334155;'>"
+            "<div style='font-weight:700;font-size:13px;margin-bottom:5px;'>👀 その他の監視銘柄メモ（要点）</div>"
+        )
+        if ctx["clean_watches"]:
+            w_str = " ／ ".join(
+                f"<strong>{_html.escape(s.symbol)} {_html.escape(s.name)}</strong> ({s.confidence_score}点)"
+                for s in ctx["clean_watches"]
+            )
+            parts.append(f"<div style='margin-bottom:4px;'>・<strong>次の注目候補</strong>：{w_str}</div>")
+        else:
+            parts.append("<div style='margin-bottom:4px;'>・<strong>次の注目候補</strong>：該当なし</div>")
+
+        if ctx["skeptic_demoted"]:
+            parts.append(
+                f"<div style='margin-bottom:4px;color:#64748b;'>・<strong>Skeptic見送り（過去BT未達）</strong>："
+                f"{_html.escape(', '.join(ctx['skeptic_demoted']))}</div>"
+            )
+        if ctx["cautious_flagged"]:
+            parts.append(
+                f"<div style='color:#9a6700;'>・<strong>ニュース警戒検出</strong>："
+                f"{_html.escape(', '.join(ctx['cautious_flagged']))}</div>"
+            )
+        parts.append("</div>")
 
         parts.append(
-            "<p style='margin-top:20px;font-size:12px;color:#57606a;border-top:1px solid #d0d7de;padding-top:10px;'>"
-            "※ 本レポートは情報整理およびペーパートレード検証用であり、投資の最終判断はご自身で行ってください。</p>"
+            "<p style='margin-top:16px;font-size:11.5px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:10px;'>"
+            f"Run ID: <code>{_html.escape(plan.run_id)}</code> ｜ "
+            "全銘柄のチャート・詳細スコアはダッシュボードをご確認ください。投資の最終判断はご自身で行ってください。</p>"
             "</body></html>"
         )
         return "\n".join(parts)
+
 
