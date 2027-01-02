@@ -383,6 +383,7 @@ def build_email_subject(date_str: str, actions: Dict[str, Any], approved: bool) 
     """Creates an immediately scannable email subject distinguishing action vs no-action days."""
     buys = actions.get("new_buys", [])
     exits = actions.get("exits", [])
+    nears = actions.get("near_alerts", [])
     open_count = int(actions.get("open_count", 0))
 
     if not approved:
@@ -401,8 +402,25 @@ def build_email_subject(date_str: str, actions: Dict[str, Any], approved: bool) 
         return f"【要売買】{date_str} {' / '.join(parts)}（{sym_hint}）"
 
     if open_count > 0:
+        if nears:
+            near_syms = "・".join(n["symbol"] for n in nears[:2])
+            return f"【売買なし】{date_str} 保有{open_count}銘柄を継続（決済接近: {near_syms}）"
         return f"【売買なし】{date_str} 保有{open_count}銘柄を継続（新規・決済なし）"
     return f"【売買なし】{date_str} 様子見（BUY候補・保有ポジションなし）"
+
+
+def _format_phase2a_hint(b: Dict[str, Any]) -> str:
+    p100 = b.get("position_size_100k") or {}
+    shares = int(p100.get("shares", 0))
+    req_jpy = float(p100.get("required_jpy", 0.0))
+    s_kabu = bool(b.get("s_kabu_available", False))
+    unit_note = "・S株対応" if (b.get("market") == "JP" and s_kabu) else ""
+    if shares > 0:
+        return f"10万円枠目安: {shares}株（約 ¥{req_jpy:,.0f}{unit_note}）"
+    min_cost = float(b.get("min_cost_jpy", 0.0))
+    if min_cost > 0:
+        return f"最小購入目安: 約 ¥{min_cost:,.0f}（10万円枠超過）"
+    return f"推奨枠 {b.get('position_size_pct', 0)}%（目安 ¥{b.get('suggested_amount_jpy', 0):,}）"
 
 
 def build_action_banner_md(actions: Dict[str, Any]) -> List[str]:
@@ -412,26 +430,27 @@ def build_action_banner_md(actions: Dict[str, Any]) -> List[str]:
     nears = actions.get("near_alerts", [])
     open_count = int(actions.get("open_count", 0))
 
-    lines: List[str] = ["## 0. 本日の売買アクション", ""]
+    lines: List[str] = ["## 0. 今日やること（結論）", ""]
     if not actions.get("approved", True):
-        lines.append("> **【要確認・売買保留】** 独立 Verifier 監査に未合格のため、本日の新規エントリーは見送りです。")
+        lines.append("> **⚠️【売買見送り】** 独立監査（Verifier）に未合格の項目があるため、本日の新規エントリーは見送りです。")
         lines.append("")
         return lines
 
     if not buys and not exits:
         lines.append(
-            f"> **【売買なし】** 本日は新規BUY・売り決済ともにありません（保有中 {open_count}銘柄を継続）。"
+            f"> **✅【売買なし】** 今日やることはありません（新規買い・売り決済なし ／ 保有中 {open_count}銘柄を継続）。"
         )
     else:
         if buys:
             lines.append(f"### 🟢 今日買う銘柄（新規BUY: {len(buys)}件）")
             for b in buys:
                 cur = b.get("currency", "USD")
+                p2a = _format_phase2a_hint(b)
                 lines.append(
-                    f"- **{b['symbol']}（{b['name']}）**: Entry {_fmt_price(b['entry_price'], cur)} "
-                    f"/ 損切り(SL) {_fmt_price(b['stop_loss'], cur)} "
-                    f"/ 利確(TP) {_fmt_price(b['take_profit'], cur)} "
-                    f"/ R:R 1:{b.get('risk_reward', '-')} / 推奨枠 {b['position_size_pct']}%（目安 ¥{b['suggested_amount_jpy']:,}）"
+                    f"- **{b['symbol']} {b['name']}**（スコア {b.get('confidence_score', '-')}）\n"
+                    f"  - 買値目安 **{_fmt_price(b['entry_price'], cur)}** ｜ 損切り(SL) {_fmt_price(b['stop_loss'], cur)} "
+                    f"｜ 利確(TP) {_fmt_price(b['take_profit'], cur)}（R:R 1:{b.get('risk_reward', '-')}）\n"
+                    f"  - {p2a}"
                 )
             lines.append("")
         if exits:
@@ -439,26 +458,26 @@ def build_action_banner_md(actions: Dict[str, Any]) -> List[str]:
             for e in exits:
                 cur = e.get("currency", "USD")
                 lines.append(
-                    f"- **{e['symbol']}（{e['name']}）**【{e['reason_ja']}】: "
-                    f"{_fmt_price(e['entry_price'], cur)} → {_fmt_price(e['exit_price'], cur)} "
+                    f"- **{e['symbol']} {e['name']}**【{e['reason_ja']}】: "
+                    f"買値 {_fmt_price(e['entry_price'], cur)} → 決済 {_fmt_price(e['exit_price'], cur)} "
                     f"(**{e['pnl_pct']:+.2f}%**)"
                 )
             lines.append("")
 
     if nears:
-        lines.append("### 🟡 決済ライン接近（2%以内）")
+        lines.append("### 🟡 もうすぐ決済ライン（2%以内）")
         for n in nears:
             cur = n.get("currency", "USD")
             lines.append(
-                f"- `{n['symbol']}`（{n['name']}）: {n['kind_ja']} "
-                f"（現在 {_fmt_price(n['last_price'], cur)} / ライン {_fmt_price(n['target_price'], cur)}）"
+                f"- **{n['symbol']} {n['name']}**: {n['kind_ja']} "
+                f"（現在 {_fmt_price(n['last_price'], cur)} ／ 目標ライン {_fmt_price(n['target_price'], cur)}）"
             )
     lines.append("")
     return lines
 
 
 def build_action_banner_html(actions: Dict[str, Any]) -> str:
-    """Renders an unmistakable top action card for HTML email reports."""
+    """Renders an unmistakable, smartphone-friendly top conclusion card for HTML email reports."""
     buys = actions.get("new_buys", [])
     exits = actions.get("exits", [])
     nears = actions.get("near_alerts", [])
@@ -466,68 +485,73 @@ def build_action_banner_html(actions: Dict[str, Any]) -> str:
 
     if not actions.get("approved", True):
         return (
-            "<div style='border:2px solid #cf222e;background:#fff1f2;border-radius:10px;padding:14px 16px;margin:14px 0;'>"
-            "<div style='font-weight:800;font-size:15px;color:#cf222e;'>⚠️ 本日の売買アクション：要確認（売買保留）</div>"
-            "<div style='font-size:13px;margin-top:4px;'>独立 Verifier 監査に未合格のため、新規エントリーは見送りです。</div>"
+            "<div style='border:2px solid #cf222e;background:#fff1f2;border-radius:12px;padding:14px 16px;margin:12px 0;'>"
+            "<div style='font-weight:800;font-size:16px;color:#cf222e;'>⚠️ 今日やること：見送り（データ監査NG）</div>"
+            "<div style='font-size:13px;color:#57606a;margin-top:4px;'>独立監査（Verifier）で要確認項目が検出されたため、本日の新規エントリーは見送ります。</div>"
             "</div>"
         )
 
+    near_html = ""
+    if nears:
+        items = "".join(
+            f"<li style='margin-bottom:3px;'><strong>{_html.escape(n['symbol'])} {_html.escape(n['name'])}</strong>："
+            f"{_html.escape(n['kind_ja'])}（現在 {_html.escape(_fmt_price(n['last_price'], n['currency']))} "
+            f"／ ライン {_html.escape(_fmt_price(n['target_price'], n['currency']))}）</li>"
+            for n in nears
+        )
+        near_html = (
+            "<div style='margin-top:10px;padding:8px 10px;background:#fef9c3;border-radius:8px;font-size:12.5px;color:#854d0e;'>"
+            "<strong>🟡 もうすぐ決済ライン（2%以内）</strong>"
+            f"<ul style='margin:4px 0 0 18px;padding:0;'>{items}</ul></div>"
+        )
+
     if not buys and not exits:
-        near_html = ""
-        if nears:
-            items = "".join(
-                f"<li><strong>{_html.escape(n['symbol'])}</strong>（{_html.escape(n['name'])}）："
-                f"{_html.escape(n['kind_ja'])}（現在 {_html.escape(_fmt_price(n['last_price'], n['currency']))}）</li>"
-                for n in nears
-            )
-            near_html = f"<div style='margin-top:8px;font-size:13px;color:#9a6700;'><strong>🟡 決済ライン接近:</strong><ul style='margin:4px 0 0 18px;padding:0;'>{items}</ul></div>"
         return (
-            "<div style='border:1px solid #d0d7de;background:#f6f8fa;border-radius:10px;padding:14px 16px;margin:14px 0;'>"
-            "<div style='font-weight:800;font-size:15px;color:#24292f;'>✅ 本日の売買アクション：売買なし</div>"
-            f"<div style='font-size:13px;color:#57606a;margin-top:4px;'>新規BUY・売り決済はありません（保有中 {open_count}銘柄を継続）。無理に動かず様子見です。</div>"
+            "<div style='border:1px solid #cbd5e1;background:#f8fafc;border-radius:12px;padding:14px 16px;margin:12px 0;'>"
+            "<div style='font-weight:800;font-size:16px;color:#0f172a;'>✅ 今日やること：なし（様子見）</div>"
+            f"<div style='font-size:13px;color:#475569;margin-top:4px;'>新規の買い・売り決済ともにありません。現在保有中の <strong>{open_count}銘柄</strong> をそのまま継続します。</div>"
             f"{near_html}"
             "</div>"
         )
 
     blocks: List[str] = [
-        "<div style='border:2px solid #d97706;background:#fffbeb;border-radius:10px;padding:14px 16px;margin:14px 0;'>",
-        "<div style='font-weight:800;font-size:16px;color:#b45309;margin-bottom:8px;'>🚨 本日の売買アクションあり</div>",
+        "<div style='border:2px solid #d97706;background:#fffbeb;border-radius:12px;padding:14px 16px;margin:12px 0;'>",
+        "<div style='font-weight:800;font-size:16px;color:#b45309;margin-bottom:10px;'>🚨 今日やること：売買アクションあり</div>",
     ]
     if buys:
-        blocks.append(f"<div style='font-weight:700;color:#15803d;margin-top:6px;'>🟢 今日買う銘柄（新規BUY: {len(buys)}件）</div><ul style='margin:4px 0 8px 18px;padding:0;font-size:13px;'>")
+        blocks.append(f"<div style='font-weight:700;font-size:13.5px;color:#15803d;margin-bottom:6px;'>🟢 新規で買う候補（{len(buys)}件）</div>")
         for b in buys:
             cur = b.get("currency", "USD")
+            p2a = _format_phase2a_hint(b)
             blocks.append(
-                f"<li style='margin-bottom:4px;'><strong>{_html.escape(b['symbol'])}</strong>（{_html.escape(b['name'])}）<br>"
-                f"Entry <strong>{_html.escape(_fmt_price(b['entry_price'], cur))}</strong> / "
-                f"損切り(SL) {_html.escape(_fmt_price(b['stop_loss'], cur))} / "
-                f"利確(TP) {_html.escape(_fmt_price(b['take_profit'], cur))} / "
-                f"R:R 1:{b.get('risk_reward', '-')} / 推奨枠 {b['position_size_pct']}%（目安 ¥{b['suggested_amount_jpy']:,}）</li>"
+                "<div style='background:#ffffff;border:1px solid #bbf7d0;border-radius:8px;padding:10px 12px;margin-bottom:8px;font-size:13px;'>"
+                f"<div style='font-weight:800;font-size:14px;color:#14532d;'>{_html.escape(b['symbol'])} {_html.escape(b['name'])} "
+                f"<span style='font-weight:600;font-size:12px;color:#15803d;'>（スコア {b.get('confidence_score', '-')}）</span></div>"
+                f"<div style='margin-top:4px;'>買値目安: <strong>{_html.escape(_fmt_price(b['entry_price'], cur))}</strong> ｜ "
+                f"損切り(SL): <span style='color:#cf222e;font-weight:600;'>{_html.escape(_fmt_price(b['stop_loss'], cur))}</span> ｜ "
+                f"利確(TP): <span style='color:#15803d;font-weight:600;'>{_html.escape(_fmt_price(b['take_profit'], cur))}</span> "
+                f"<span style='color:#57606a;font-size:12px;'>(R:R 1:{b.get('risk_reward', '-')})</span></div>"
+                f"<div style='margin-top:3px;font-size:12px;color:#475569;'>{_html.escape(p2a)}</div>"
+                "</div>"
             )
-        blocks.append("</ul>")
 
     if exits:
-        blocks.append(f"<div style='font-weight:700;color:#b91c1c;margin-top:6px;'>🔴 今日売る銘柄（決済シグナル: {len(exits)}件）</div><ul style='margin:4px 0 8px 18px;padding:0;font-size:13px;'>")
+        blocks.append(f"<div style='font-weight:700;font-size:13.5px;color:#b91c1c;margin:8px 0 6px;'>🔴 今日売る銘柄（{len(exits)}件）</div>")
         for e in exits:
             cur = e.get("currency", "USD")
             pnl_color = "#15803d" if e["pnl_pct"] >= 0 else "#b91c1c"
             blocks.append(
-                f"<li style='margin-bottom:4px;'><strong>{_html.escape(e['symbol'])}</strong>（{_html.escape(e['name'])}）"
-                f"【{_html.escape(e['reason_ja'])}】<br>"
-                f"{_html.escape(_fmt_price(e['entry_price'], cur))} → {_html.escape(_fmt_price(e['exit_price'], cur))} "
-                f"(<strong style='color:{pnl_color};'>{e['pnl_pct']:+.2f}%</strong>)</li>"
+                "<div style='background:#ffffff;border:1px solid #fecaca;border-radius:8px;padding:10px 12px;margin-bottom:8px;font-size:13px;'>"
+                f"<div style='font-weight:800;color:#7f1d1d;'>{_html.escape(e['symbol'])} {_html.escape(e['name'])} "
+                f"<span style='font-size:12px;background:#fee2e2;color:#991b1b;padding:2px 6px;border-radius:4px;'>{_html.escape(e['reason_ja'])}</span></div>"
+                f"<div style='margin-top:4px;'>買値 {_html.escape(_fmt_price(e['entry_price'], cur))} &rarr; "
+                f"決済 <strong>{_html.escape(_fmt_price(e['exit_price'], cur))}</strong> "
+                f"(<strong style='color:{pnl_color};'>{e['pnl_pct']:+.2f}%</strong>)</div>"
+                "</div>"
             )
-        blocks.append("</ul>")
 
-    if nears:
-        blocks.append("<div style='font-weight:700;color:#9a6700;margin-top:6px;'>🟡 決済ライン接近（2%以内）</div><ul style='margin:4px 0 0 18px;padding:0;font-size:13px;'>")
-        for n in nears:
-            cur = n.get("currency", "USD")
-            blocks.append(
-                f"<li><strong>{_html.escape(n['symbol'])}</strong>（{_html.escape(n['name'])}）："
-                f"{_html.escape(n['kind_ja'])}（現在 {_html.escape(_fmt_price(n['last_price'], cur))}）</li>"
-            )
-        blocks.append("</ul>")
+    if near_html:
+        blocks.append(near_html)
 
     blocks.append("</div>")
     return "".join(blocks)
